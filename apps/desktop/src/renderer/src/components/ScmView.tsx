@@ -739,9 +739,14 @@ export function ScmView(): JSX.Element {
           const branch = branchLabel(section.record, status)
           const stageableRows =
             section.counts.unstaged + section.counts.untracked + section.counts.conflicts
+          const totalChanges =
+            section.counts.conflicts +
+            section.counts.staged +
+            section.counts.unstaged +
+            section.counts.untracked
           return (
-            <div key={section.key}>
-              <div className="group/repo sticky top-0 flex h-7 items-center gap-1 border-b border-line/60 bg-panel pr-1 pl-1">
+            <div key={section.key} className="border-b border-line">
+              <div className="group/repo sticky top-0 z-10 flex h-8 items-center gap-1 border-b border-line bg-canvas pr-1 pl-1">
                 <button
                   type="button"
                   tabIndex={-1}
@@ -752,7 +757,7 @@ export function ScmView(): JSX.Element {
                 >
                   <ChevronRightIcon className={`size-3.5 ${repoCollapsed ? '' : 'rotate-90'}`} />
                 </button>
-                <span className="min-w-0 shrink-0 truncate text-xs font-semibold tracking-wide text-ink uppercase">
+                <span className="min-w-0 truncate text-[13px] font-semibold text-ink">
                   {section.record.name}
                 </span>
                 {branch !== '' && (
@@ -760,7 +765,7 @@ export function ScmView(): JSX.Element {
                     type="button"
                     tabIndex={-1}
                     title={t('scm.branchPicker')}
-                    className={`min-w-0 truncate rounded px-1 font-mono text-xs hover:bg-ink/10 hover:text-ink ${
+                    className={`max-w-[45%] min-w-0 shrink-0 truncate rounded bg-ink/5 px-1 font-mono text-[11px] hover:bg-ink/10 hover:text-ink ${
                       status?.head.detached === true ? 'text-warn' : 'text-muted'
                     }`}
                     onClick={() => {
@@ -772,6 +777,14 @@ export function ScmView(): JSX.Element {
                   </button>
                 )}
                 <span className="min-w-0 flex-1" />
+                {totalChanges > 0 && (
+                  <span
+                    title={t('scm.changedFiles', { count: totalChanges })}
+                    className="shrink-0 rounded-full bg-ink/10 px-1.5 text-[11px] leading-4 font-medium text-muted tabular-nums"
+                  >
+                    {totalChanges}
+                  </span>
+                )}
                 {stageableRows > 0 && (
                   <button
                     type="button"
@@ -868,66 +881,71 @@ export function ScmView(): JSX.Element {
                 <CommitBox record={section.record} status={status} trusted={trusted} />
               )}
 
-              {!repoCollapsed &&
-                section.groups.map((block) => {
-                  const groupKey = groupCollapseKey(section.key, block.group)
-                  const groupCollapsed = collapsed.has(groupKey)
-                  return (
-                    <div key={block.group}>
-                      <div className="flex h-6 items-center px-1 text-xs text-muted hover:text-ink">
-                        <button
-                          type="button"
-                          tabIndex={-1}
-                          aria-expanded={!groupCollapsed}
-                          className="flex min-w-0 flex-1 items-center gap-1 text-left"
-                          onClick={() => toggleCollapsed(groupKey)}
-                        >
-                          <ChevronRightIcon
-                            className={`size-3 shrink-0 ${groupCollapsed ? '' : 'rotate-90'}`}
-                          />
-                          <span className="truncate">{t(`scm.groups.${block.group}`)}</span>
-                          <span className="shrink-0">{block.rows.length + block.hidden}</span>
-                        </button>
-                        {/* Batch action: move every staged file in this group out of the index. */}
-                        {block.group === 'staged' && (
-                          <RowButton
-                            label={t('scm.unstageGroup')}
-                            onClick={() => runUnstageGroup(section, block)}
-                            icon={<MinusIcon className="size-3.5" />}
-                          />
-                        )}
-                        {/* Batch action: move every unstaged or untracked file in this group into the index. */}
-                        {(block.group === 'unstaged' || block.group === 'untracked') && (
-                          <RowButton
-                            label={t('scm.stageGroup')}
-                            onClick={() => runStageGroup(section, block, status?.untracked)}
-                            icon={<PlusIcon className="size-3.5" />}
-                          />
+              {!repoCollapsed && (
+                <div className="ml-1.5 border-l-2 border-ink/10">
+                  {section.groups.map((block) => {
+                    const groupKey = groupCollapseKey(section.key, block.group)
+                    const groupCollapsed = collapsed.has(groupKey)
+                    return (
+                      <div key={block.group}>
+                        <div className="flex h-6 items-center pr-1 pl-2 text-[11px] font-semibold text-muted hover:text-ink">
+                          <button
+                            type="button"
+                            tabIndex={-1}
+                            aria-expanded={!groupCollapsed}
+                            className="flex min-w-0 flex-1 items-center gap-1 text-left"
+                            onClick={() => toggleCollapsed(groupKey)}
+                          >
+                            <ChevronRightIcon
+                              className={`size-3 shrink-0 ${groupCollapsed ? '' : 'rotate-90'}`}
+                            />
+                            <span className="truncate">{t(`scm.groups.${block.group}`)}</span>
+                            <span className="shrink-0 font-normal tabular-nums">
+                              {block.rows.length + block.hidden}
+                            </span>
+                          </button>
+                          {/* Batch action: move every staged file in this group out of the index. */}
+                          {block.group === 'staged' && (
+                            <RowButton
+                              label={t('scm.unstageGroup')}
+                              onClick={() => runUnstageGroup(section, block)}
+                              icon={<MinusIcon className="size-3.5" />}
+                            />
+                          )}
+                          {/* Batch action: move every unstaged or untracked file in this group into the index. */}
+                          {(block.group === 'unstaged' || block.group === 'untracked') && (
+                            <RowButton
+                              label={t('scm.stageGroup')}
+                              onClick={() => runStageGroup(section, block, status?.untracked)}
+                              icon={<PlusIcon className="size-3.5" />}
+                            />
+                          )}
+                        </div>
+                        {!groupCollapsed && block.rows.map((row) => renderRow(section, row))}
+                        {!groupCollapsed && block.hidden > 0 && (
+                          <button
+                            type="button"
+                            tabIndex={-1}
+                            className="block w-full py-1 pr-2 pl-4 text-left text-xs text-accent hover:underline"
+                            onClick={() =>
+                              setUntrackedLimits((current) => {
+                                const next = new Map(current)
+                                next.set(
+                                  section.key,
+                                  (next.get(section.key) ?? UNTRACKED_PAGE) + UNTRACKED_PAGE
+                                )
+                                return next
+                              })
+                            }
+                          >
+                            {t('scm.showMore', { count: block.hidden })}
+                          </button>
                         )}
                       </div>
-                      {!groupCollapsed && block.rows.map((row) => renderRow(section, row))}
-                      {!groupCollapsed && block.hidden > 0 && (
-                        <button
-                          type="button"
-                          tabIndex={-1}
-                          className="block w-full px-6 py-1 text-left text-xs text-accent hover:underline"
-                          onClick={() =>
-                            setUntrackedLimits((current) => {
-                              const next = new Map(current)
-                              next.set(
-                                section.key,
-                                (next.get(section.key) ?? UNTRACKED_PAGE) + UNTRACKED_PAGE
-                              )
-                              return next
-                            })
-                          }
-                        >
-                          {t('scm.showMore', { count: block.hidden })}
-                        </button>
-                      )}
-                    </div>
-                  )
-                })}
+                    )
+                  })}
+                </div>
+              )}
             </div>
           )
         })}
@@ -979,7 +997,7 @@ export function ScmView(): JSX.Element {
         role="treeitem"
         aria-selected={isSelected}
         title={`${row.dir}${row.dir === '' ? '' : '/'}${row.name}`}
-        className={`group/row flex cursor-default items-center gap-1.5 pr-1 pl-5 text-sm select-none ${
+        className={`group/row flex cursor-default items-center gap-1.5 pr-1 pl-3 text-sm select-none ${
           isCursor ? 'bg-accent/10' : isSelected ? 'bg-ink/5' : 'hover:bg-ink/5'
         }`}
         style={{ height: rowHeight }}

@@ -309,6 +309,7 @@ export const zhHansResource: TranslationResource = {
     showAll: '清除筛选',
     emptyFiltered: '当前筛选下没有更改',
     branchPicker: '切换分支',
+    changedFiles: '{{count}} 个更改的文件',
     showMore: '再显示 {{count}} 项…',
     empty: '没有待处理的更改',
     discardTitle: '丢弃更改？',

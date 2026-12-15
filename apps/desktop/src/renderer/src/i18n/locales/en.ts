@@ -308,6 +308,7 @@ const en = {
     showAll: 'Clear filters',
     emptyFiltered: 'No changes match the current filters',
     branchPicker: 'Switch branch',
+    changedFiles: '{{count}} changed files',
     showMore: 'Show {{count}} more…',
     empty: 'No pending changes',
     discardTitle: 'Discard changes?',
