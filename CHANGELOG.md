@@ -3,6 +3,39 @@
 English is canonical; [简体中文](CHANGELOG.zh-CN.md) is the synced mirror.
 Archives for every version are published on the [releases page](https://github.com/GitTreeX/GitTreeDesk/releases).
 
+## 0.4.0
+
+**In-app updates**
+
+- GitTreeDesk checks GitHub Releases shortly after launch and on demand from **Help → Check for Updates…**, the About dialog, or the command palette.
+- An available update shows its release notes and downloads in the background with a progress bar; **Restart and Update** installs it.
+- Windows installs and the Linux AppImage update in place. macOS builds, the Linux deb and development builds report updates as unsupported and link to the release page.
+
+**Layout and editor**
+
+- Explorer and Source Control now dock side by side; each column can be collapsed and resized, and the layout is remembered between sessions (the legacy sidebar width and collapse settings migrate automatically).
+- Selecting files stays in sync between the Explorer and Source Control columns.
+- New tab layout setting: arrange editor, diff and commit graph tabs horizontally along the top or vertically down the left side. The tab context menu also offers a quick toggle.
+- The terminal panel toggle sits above Settings in the activity bar, and the commit graph button moves to the status bar.
+- The diff layout toggle stays in sync when the editor is narrow: the inline chip reflects the automatic fallback and side-by-side is disabled while the diff cannot show it.
+
+**Source Control**
+
+- Each group header carries a batch action: **Stage all in group** for unstaged and untracked files, **Unstage all in group** for staged files.
+- Each repository section puts the commit box above its changed file list.
+
+**Repositories**
+
+- Repository checkboxes are hidden by default; click **Choose visible repositories** in the toolbar to reveal them, with select all / none and **Done selecting** on the right. Leaving selection restores the previous filter state.
+- A scope filter switches the list between all, active (checked) and disabled (unchecked) repositories.
+
+**Packaging**
+
+- macOS releases ship the Apple Silicon disk image only; no Intel (x64) installer is published.
+- Package builds on every platform work again: electron-builder rejected the updater dependency while its version came from the pnpm catalog and aborted before writing any artifact.
+- Release uploads include the update channel manifests and blockmaps the updater reads.
+- The release page leads with the download links, followed by the notes in English and then in Chinese.
+
 ## 0.4.0-alpha.2
 
 **Packaging**
