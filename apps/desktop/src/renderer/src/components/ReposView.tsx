@@ -7,7 +7,7 @@ import { useOperations } from '../contexts/operations-context'
 import { useReposUi } from '../contexts/repos'
 import { useSettings } from '../contexts/settings'
 import { useSubmodules } from '../contexts/submodules'
-import { useTreeUi } from '../contexts/tree'
+import { DEFAULT_TREE_FILTERS, useTreeUi } from '../contexts/tree'
 import { useWorkspace } from '../contexts/workspace'
 import { rowHeightFor } from '../theme'
 import { nextSelectable } from '../tree/nav'
@@ -17,8 +17,8 @@ import {
   checkoutKey,
   hasActiveFilters,
   type PendingSubmodule,
-  type RepoFilters,
   type RepoNode,
+  type RepoScope,
   type ReposRow
 } from '../tree/repos-model'
 import { ContextMenu } from './ContextMenu'
@@ -46,6 +46,7 @@ export function ReposView(): JSX.Element {
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
   const [cursorKey, setCursorKey] = useState<string | null>(null)
   const [menu, setMenu] = useState<{ x: number; y: number; node: RepoNode } | null>(null)
+  const [selecting, setSelecting] = useState(false)
 
   const statusFor = useCallback(
     (record: RepoRecord): RepoStatus | null => statuses.get(record.gitDir)?.status ?? null,
@@ -90,16 +91,19 @@ export function ReposView(): JSX.Element {
     () =>
       buildReposTree(records, {
         showExternal: tree.viewOptions.showExternalWorktrees,
-        filters: tree.filters,
+        filters: selecting ? DEFAULT_TREE_FILTERS : tree.filters,
         groups: descriptor?.config.groups ?? null,
         statusFor,
+        isActive: (record) => tree.isScmSelected(checkoutKey(record)),
         expanded,
         pendingSubmodules
       }),
     [
       records,
+      selecting,
       tree.viewOptions.showExternalWorktrees,
       tree.filters,
+      tree.isScmSelected,
       descriptor,
       statusFor,
       expanded,
@@ -155,7 +159,7 @@ export function ReposView(): JSX.Element {
           return
         }
         if (hasActiveFilters(tree.filters)) {
-          tree.setFilters({ dirty: false, aheadBehind: false, worktrees: false })
+          tree.setFilters({ ...DEFAULT_TREE_FILTERS })
           return
         }
       }
@@ -244,7 +248,7 @@ export function ReposView(): JSX.Element {
         if (node !== null && expandable(node)) toggleCollapsed(node)
         break
       case ' ': {
-        if (node === null) return
+        if (node === null || !selecting) return
         event.preventDefault()
         tree.setScmSelected(checkoutKey(node.record), !tree.isScmSelected(checkoutKey(node.record)))
         break
@@ -310,7 +314,11 @@ export function ReposView(): JSX.Element {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <ReposToolbar />
+      <ReposToolbar
+        selecting={selecting}
+        onStartSelecting={() => setSelecting(true)}
+        onExitSelecting={() => setSelecting(false)}
+      />
       <div
         ref={scrollRef}
         tabIndex={0}
@@ -370,13 +378,15 @@ export function ReposView(): JSX.Element {
                   <button type="button" tabIndex={-1} aria-hidden className="invisible shrink-0 rounded p-0.5">
                     <ChevronRightIcon className="size-3.5" />
                   </button>
-                  <input
-                    type="checkbox"
-                    tabIndex={-1}
-                    aria-hidden
-                    disabled
-                    className="invisible shrink-0 accent-accent"
-                  />
+                  {selecting && (
+                    <input
+                      type="checkbox"
+                      tabIndex={-1}
+                      aria-hidden
+                      disabled
+                      className="invisible shrink-0 accent-accent"
+                    />
+                  )}
                   <span className="min-w-0 max-w-[50%] shrink-0 truncate font-medium text-ink">
                     {row.name}
                   </span>
@@ -459,15 +469,17 @@ export function ReposView(): JSX.Element {
                 >
                   <ChevronRightIcon className={`size-3.5 ${node.expanded ? 'rotate-90' : ''}`} />
                 </button>
-                <input
-                  type="checkbox"
-                  checked={tree.isScmSelected(checkoutKey(record))}
-                  title={t('repos.includeInScm')}
-                  aria-label={t('repos.includeInScm')}
-                  className="shrink-0 accent-accent"
-                  onMouseDown={(event) => event.stopPropagation()}
-                  onChange={() => toggleScm(record)}
-                />
+                {selecting && (
+                  <input
+                    type="checkbox"
+                    checked={tree.isScmSelected(checkoutKey(record))}
+                    title={t('repos.includeInScm')}
+                    aria-label={t('repos.includeInScm')}
+                    className="shrink-0 accent-accent"
+                    onMouseDown={(event) => event.stopPropagation()}
+                    onChange={() => toggleScm(record)}
+                  />
+                )}
                 <span className="max-w-[50%] min-w-0 shrink-0 truncate font-medium text-ink">
                   {record.name}
                 </span>
@@ -523,52 +535,99 @@ export function ReposView(): JSX.Element {
   )
 }
 
-function ReposToolbar(): JSX.Element {
+function ReposToolbar({
+  selecting,
+  onStartSelecting,
+  onExitSelecting
+}: {
+  selecting: boolean
+  onStartSelecting: () => void
+  onExitSelecting: () => void
+}): JSX.Element {
   const { t } = useTranslation()
   const { descriptor } = useWorkspace()
   const tree = useTreeUi()
   const records = descriptor?.records ?? NO_RECORDS
 
-  const chips: readonly { key: keyof RepoFilters; label: string }[] = [
+  const chips: readonly { key: 'dirty' | 'aheadBehind' | 'worktrees'; label: string }[] = [
     { key: 'dirty', label: t('filters.dirty') },
     { key: 'aheadBehind', label: t('filters.aheadBehind') },
     { key: 'worktrees', label: t('filters.worktrees') }
   ]
+  const scopes: readonly RepoScope[] = ['all', 'active', 'disabled']
 
   return (
     <div className="flex min-h-8 shrink-0 flex-wrap items-center gap-1 border-b border-line px-2 py-1">
-      {chips.map((chip) => (
-        <button
-          key={chip.key}
-          type="button"
-          aria-pressed={tree.filters[chip.key]}
-          className={`whitespace-nowrap rounded border px-1.5 py-0.5 text-xs ${
-            tree.filters[chip.key]
-              ? 'border-accent/60 bg-accent/15 text-ink'
-              : 'border-line text-muted hover:bg-ink/5 hover:text-ink'
-          }`}
-          onClick={() => tree.setFilters({ ...tree.filters, [chip.key]: !tree.filters[chip.key] })}
-        >
-          {chip.label}
-        </button>
-      ))}
+      {!selecting && (
+        <>
+          <select
+            value={tree.filters.scope}
+            title={t('filters.scopeLabel')}
+            aria-label={t('filters.scopeLabel')}
+            className="h-6 min-w-0 rounded border border-line bg-canvas px-1.5 text-xs text-ink outline-none focus:border-accent"
+            onChange={(event) =>
+              tree.setFilters({ ...tree.filters, scope: event.target.value as RepoScope })
+            }
+          >
+            {scopes.map((scope) => (
+              <option key={scope} value={scope}>
+                {t(`filters.scope.${scope}`)}
+              </option>
+            ))}
+          </select>
+          {chips.map((chip) => (
+            <button
+              key={chip.key}
+              type="button"
+              aria-pressed={tree.filters[chip.key]}
+              className={`whitespace-nowrap rounded border px-1.5 py-0.5 text-xs ${
+                tree.filters[chip.key]
+                  ? 'border-accent/60 bg-accent/15 text-ink'
+                  : 'border-line text-muted hover:bg-ink/5 hover:text-ink'
+              }`}
+              onClick={() => tree.setFilters({ ...tree.filters, [chip.key]: !tree.filters[chip.key] })}
+            >
+              {chip.label}
+            </button>
+          ))}
+        </>
+      )}
       <div className="ml-auto flex shrink-0 items-center gap-1">
-        <button
-          type="button"
-          title={t('repos.selectAll')}
-          className="rounded p-1 text-muted hover:bg-ink/5 hover:text-ink"
-          onClick={() => tree.setScmDeselected([])}
-        >
-          <CheckSquareIcon className="size-4" />
-        </button>
-        <button
-          type="button"
-          title={t('repos.selectNone')}
-          className="rounded p-1 text-muted hover:bg-ink/5 hover:text-ink"
-          onClick={() => tree.setScmDeselected(records.map((record) => checkoutKey(record)))}
-        >
-          <SquareIcon className="size-4" />
-        </button>
+        {selecting ? (
+          <>
+            <button
+              type="button"
+              title={t('repos.selectAll')}
+              className="rounded p-1 text-muted hover:bg-ink/5 hover:text-ink"
+              onClick={() => tree.setScmDeselected([])}
+            >
+              <CheckSquareIcon className="size-4" />
+            </button>
+            <button
+              type="button"
+              title={t('repos.selectNone')}
+              className="rounded p-1 text-muted hover:bg-ink/5 hover:text-ink"
+              onClick={() => tree.setScmDeselected(records.map((record) => checkoutKey(record)))}
+            >
+              <SquareIcon className="size-4" />
+            </button>
+            <button
+              type="button"
+              className="whitespace-nowrap rounded border border-line px-1.5 py-0.5 text-xs text-muted hover:bg-ink/5 hover:text-ink"
+              onClick={onExitSelecting}
+            >
+              {t('repos.exitSelection')}
+            </button>
+          </>
+        ) : (
+          <button
+            type="button"
+            className="whitespace-nowrap rounded border border-line px-1.5 py-0.5 text-xs text-muted hover:bg-ink/5 hover:text-ink"
+            onClick={onStartSelecting}
+          >
+            {t('repos.chooseVisible')}
+          </button>
+        )}
       </div>
     </div>
   )

@@ -11,7 +11,7 @@ import {
 } from '../src/renderer/src/tree/repos-model'
 import { nextSelectable, seekSelectable } from '../src/renderer/src/tree/nav'
 
-const NO_FILTERS: RepoFilters = { dirty: false, aheadBehind: false, worktrees: false }
+const NO_FILTERS: RepoFilters = { dirty: false, aheadBehind: false, worktrees: false, scope: 'all' }
 
 function record(partial: Partial<RepoRecord> & { path: string }): RepoRecord {
   const id = partial.id ?? `${partial.path}/.git`
@@ -63,6 +63,7 @@ const baseOptions = {
   filters: NO_FILTERS,
   groups: null,
   statusFor: noStatus,
+  isActive: () => true,
   expanded: null
 } as const
 
@@ -239,8 +240,35 @@ describe('buildReposTree', () => {
 
     expect(summarize(buildReposTree([clean, dirtyMain, dirtyWorktree, synced], {
       ...options,
-      filters: { dirty: true, aheadBehind: false, worktrees: true }
+      filters: { dirty: true, aheadBehind: false, worktrees: true, scope: 'all' }
     }))).toEqual(['dirty', '  dirty_feat'])
+  })
+
+  it('filters by active and disabled repositories', () => {
+    const active = record({ path: '/ws/active' })
+    const disabled = record({ path: '/ws/disabled' })
+    const activeWorktree = record({
+      path: '/ws/__worktree__/active_feat',
+      id: active.id,
+      parentId: active.id,
+      kind: 'worktree'
+    })
+    const options = {
+      ...baseOptions,
+      isActive: (candidate: RepoRecord) =>
+        candidate.path === active.path || candidate.path === activeWorktree.path
+    }
+    const records = [active, disabled, activeWorktree]
+
+    expect(summarize(buildReposTree(records, {
+      ...options,
+      filters: { ...NO_FILTERS, scope: 'active' }
+    }))).toEqual(['active', '  active_feat'])
+
+    expect(summarize(buildReposTree(records, {
+      ...options,
+      filters: { ...NO_FILTERS, scope: 'disabled' }
+    }))).toEqual(['disabled'])
   })
 })
 

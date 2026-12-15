@@ -33,15 +33,23 @@ const en = {
   filters: {
     dirty: 'Only dirty',
     aheadBehind: 'Only ahead/behind',
-    worktrees: 'Only worktrees'
+    worktrees: 'Only worktrees',
+    scopeLabel: 'Filter repositories',
+    scope: {
+      all: 'All repositories',
+      active: 'Active repositories',
+      disabled: 'Disabled repositories'
+    }
   },
   repos: {
     empty: 'No repositories found',
     emptyHint: 'Check the exclude rules and scan depth in the workspace settings, or add repositories to this folder.',
-    emptyFiltered: 'No repositories match the quick filters',
+    emptyFiltered: 'No repositories match the filters',
     includeInScm: 'Include in source control view',
     selectAll: 'Select all repositories',
-    selectNone: 'Select no repositories'
+    selectNone: 'Select no repositories',
+    chooseVisible: 'Choose visible repositories',
+    exitSelection: 'Done selecting'
   },
   explorer: {
     empty: 'This folder is empty',

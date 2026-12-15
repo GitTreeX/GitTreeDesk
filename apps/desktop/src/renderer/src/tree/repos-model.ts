@@ -1,10 +1,13 @@
 import type { RepoRecord, RepoStatus, WorkspaceGroup } from '@gitreedesk/shared'
 import { matchesAnyGlob } from './glob'
 
+export type RepoScope = 'all' | 'active' | 'disabled'
+
 export interface RepoFilters {
   dirty: boolean
   aheadBehind: boolean
   worktrees: boolean
+  scope: RepoScope
 }
 
 export interface RepoNode {
@@ -45,6 +48,8 @@ export interface ReposTreeOptions {
   filters: RepoFilters
   groups: WorkspaceGroup[] | null
   statusFor: (record: RepoRecord) => RepoStatus | null
+  /** Whether a checkout is active (included in the Source Control view). */
+  isActive: (record: RepoRecord) => boolean
   /** `null` expands everything that has children. */
   expanded: ReadonlySet<string> | null
   /** Uninitialized submodule placeholders, keyed by the parent checkout path. */
@@ -82,7 +87,7 @@ export function submoduleParentOf(
 }
 
 export function hasActiveFilters(filters: RepoFilters): boolean {
-  return filters.dirty || filters.aheadBehind || filters.worktrees
+  return filters.dirty || filters.aheadBehind || filters.worktrees || filters.scope !== 'all'
 }
 
 /**
@@ -152,6 +157,12 @@ function isVisibleRecord(record: RepoRecord, options: ReposTreeOptions): boolean
   return options.showExternal || !record.external
 }
 
+function matchesScope(record: RepoRecord, options: ReposTreeOptions): boolean {
+  if (options.filters.scope === 'all') return true
+  const active = options.isActive(record)
+  return options.filters.scope === 'active' ? active : !active
+}
+
 function matchesTree(
   record: RepoRecord,
   childrenOf: ReadonlyMap<string, RepoRecord[]>,
@@ -160,6 +171,12 @@ function matchesTree(
   if (!isVisibleRecord(record, options)) return false
   const { filters } = options
   if (!hasActiveFilters(filters)) return true
+  if (
+    filters.scope !== 'all' &&
+    !subtreeHas(record, childrenOf, options, (candidate) => matchesScope(candidate, options))
+  ) {
+    return false
+  }
   if (
     filters.dirty &&
     !subtreeHas(record, childrenOf, options, (candidate) => {
@@ -240,8 +257,8 @@ function pushRepoRow(
   options: ReposTreeOptions
 ): void {
   if (!isVisibleRecord(record, options)) return
-  const children = (childrenOf.get(record.path) ?? []).filter((child) =>
-    isVisibleRecord(child, options)
+  const children = (childrenOf.get(record.path) ?? []).filter(
+    (child) => isVisibleRecord(child, options) && matchesScope(child, options)
   )
   const pending = options.pendingSubmodules?.get(record.path) ?? []
   const expanded = options.expanded === null ? true : options.expanded.has(record.path)

@@ -49,7 +49,8 @@ export const DEFAULT_VIEW_OPTIONS: ViewOptions = {
 export const DEFAULT_TREE_FILTERS: RepoFilters = {
   dirty: false,
   aheadBehind: false,
-  worktrees: false
+  worktrees: false,
+  scope: 'all'
 }
 
 /** Imperative surface the Explorer advertises while it is the visible view. */
@@ -157,7 +158,17 @@ function sanitizeViewOptions(stored: unknown): ViewOptions | null {
 }
 
 function sanitizeFilters(stored: unknown): RepoFilters | null {
-  return mergeBooleans(stored, DEFAULT_TREE_FILTERS)
+  const booleans = mergeBooleans(stored, {
+    dirty: DEFAULT_TREE_FILTERS.dirty,
+    aheadBehind: DEFAULT_TREE_FILTERS.aheadBehind,
+    worktrees: DEFAULT_TREE_FILTERS.worktrees
+  })
+  if (booleans === null) return null
+  const scope = (stored as { scope?: unknown }).scope
+  return {
+    ...booleans,
+    scope: scope === 'active' || scope === 'disabled' ? scope : 'all'
+  }
 }
 
 function sanitizeScmGroups(stored: unknown): ScmGroupVisibility | null {

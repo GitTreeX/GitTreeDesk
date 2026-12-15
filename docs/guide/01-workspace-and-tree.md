@@ -88,7 +88,7 @@ Both views share one badge set. Each group of badges has its own **View options*
 
 **Quick filters** above the tree: "Only dirty", "Only ahead/behind", "Only worktrees".
 
-**Per-repo checkboxes**: each repository row can be checked to include it in the **Source Control view** — with many repositories you can keep the changes list focused on the ones you are working on (page 03) — and in the **workspace activity timeline** (page 09). "Select all / none" shortcuts are available in the view's toolbar.
+**Per-repo checkboxes**: each repository row can be checked to include it in the **Source Control view** — with many repositories you can keep the changes list focused on the ones you are working on (page 03) — and in the **workspace activity timeline** (page 09). The checkboxes are hidden by default: click **Choose visible repositories** in the view's toolbar to reveal them (the toolbar's right side then offers "Select all / none" and **Done selecting**). While choosing, the filters above the list are hidden and every repository is listed; leaving selection restores the previous filter state. A scope filter switches the list between all, active (checked) and disabled (unchecked) repositories.
 
 ## Keyboard in the trees
 

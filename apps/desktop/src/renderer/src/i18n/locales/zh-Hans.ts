@@ -35,15 +35,23 @@ export const zhHansResource: TranslationResource = {
   filters: {
     dirty: '仅未提交',
     aheadBehind: '仅领先/落后',
-    worktrees: '仅工作树'
+    worktrees: '仅工作树',
+    scopeLabel: '筛选仓库',
+    scope: {
+      all: '全部仓库',
+      active: '已激活仓库',
+      disabled: '已禁用仓库'
+    }
   },
   repos: {
     empty: '未找到仓库',
     emptyHint: '请检查工作区设置中的排除规则与扫描深度，或向该文件夹中添加仓库。',
-    emptyFiltered: '没有仓库符合快速筛选条件',
+    emptyFiltered: '没有仓库符合筛选条件',
     includeInScm: '纳入源代码管理视图',
     selectAll: '全选所有仓库',
-    selectNone: '全不选'
+    selectNone: '全不选',
+    chooseVisible: '选择展示的仓库',
+    exitSelection: '完成选择'
   },
   explorer: {
     empty: '此文件夹为空',
