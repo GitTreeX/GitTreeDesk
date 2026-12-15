@@ -4,7 +4,7 @@
 
 ## The commit box
 
-Every repository section in the Source Control view ends with a commit box:
+Every repository section in the Source Control view opens with a commit box, above the changed file list:
 
 - **Message field** (multiline, expanded on demand) with a **✨ generate** button.
 - Primary action **Commit** (`Ctrl/Cmd+Enter`). The dropdown offers, in order:

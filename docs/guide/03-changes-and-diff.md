@@ -14,7 +14,7 @@ The **Source Control view** (activity bar) is the multi-repo changes list: one s
 
 Each repository section groups its changes in this order: **Merge Conflicts**, **Staged Changes**, **Changes** (unstaged), **Untracked Files**. Group visibility is toggled from the same options menu, next to the current count of each group — e.g. hide *Untracked Files* if you rarely commit new files. Everything starts visible: nothing is hidden until you hide it.
 
-Each section ends with the **commit box** (message field, ✨ generate button, Commit / Amend / Stage-all — details: page 04).
+Each section puts the **commit box** above its changed file list (message field, ✨ generate button, Commit / Amend / Stage-all — details: page 04).
 
 ## Working with file rows
 

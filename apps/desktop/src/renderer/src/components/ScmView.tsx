@@ -789,6 +789,10 @@ export function ScmView(): JSX.Element {
                 />
               )}
 
+              {!repoCollapsed && (
+                <CommitBox record={section.record} status={status} trusted={trusted} />
+              )}
+
               {!repoCollapsed &&
                 section.groups.map((block) => {
                   const groupKey = groupCollapseKey(section.key, block.group)
@@ -831,10 +835,6 @@ export function ScmView(): JSX.Element {
                     </div>
                   )
                 })}
-
-              {!repoCollapsed && (
-                <CommitBox record={section.record} status={status} trusted={trusted} />
-              )}
             </div>
           )
         })}

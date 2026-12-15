@@ -390,7 +390,7 @@ export function CommitBox({
   ]
 
   return (
-    <div className="shrink-0 border-t border-line/60 bg-panel px-2 py-1.5">
+    <div className="shrink-0 border-b border-line/60 bg-panel px-2 py-1.5">
       <textarea
         ref={textareaRef}
         rows={2}
