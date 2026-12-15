@@ -850,7 +850,7 @@ export function ScmView(): JSX.Element {
                 </button>
               </div>
 
-              {status !== null && status.head.detached && (
+              {!repoCollapsed && status !== null && status.head.detached && (
                 <div className="flex items-center gap-2 border-b border-line/60 bg-warn/10 px-3 py-1 text-xs text-warn">
                   <span className="min-w-0 flex-1 truncate">
                     {t('branches.detachedBanner', { sha: (status.head.sha ?? '').slice(0, 7) })}
