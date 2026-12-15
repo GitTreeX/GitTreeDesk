@@ -2,12 +2,14 @@ import { useEffect, useState, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { AppInfo } from '@gitreedesk/shared'
 import { api } from '../api'
+import { useEditor } from '../contexts/editor'
+import { useGraph } from '../contexts/graph'
 import { useOperations } from '../contexts/operations-context'
 import { useReposUi } from '../contexts/repos'
 import { useSettings } from '../contexts/settings'
 import { useWorkspace } from '../contexts/workspace'
 import { nextTheme, type ThemePreference } from '../theme'
-import { AlertTriangleIcon, BranchIcon, GlobeIcon, MonitorIcon, MoonIcon, SunIcon } from './icons'
+import { AlertTriangleIcon, BranchIcon, GlobeIcon, GraphIcon, MonitorIcon, MoonIcon, SunIcon } from './icons'
 
 const THEME_ICONS: Record<ThemePreference, typeof SunIcon> = {
   system: MonitorIcon,
@@ -21,6 +23,8 @@ export function StatusBar(): JSX.Element {
   const workspace = useWorkspace()
   const repoUi = useReposUi()
   const operations = useOperations()
+  const editor = useEditor()
+  const graph = useGraph()
   const [appInfo, setAppInfo] = useState<AppInfo | null>(null)
 
   useEffect(() => {
@@ -60,6 +64,8 @@ export function StatusBar(): JSX.Element {
     workspace.descriptor?.config.name ?? workspace.descriptor?.root.split('/').pop() ?? null
 
   const activeRecord = repoUi.activeRecord
+  const graphTarget = activeRecord !== null && activeRecord.gitDir.length > 0 ? activeRecord : null
+  const graphActive = editor.activeTab?.kind === 'graph'
   const activeStatus =
     activeRecord !== null ? workspace.statuses.get(activeRecord.gitDir)?.status ?? null : null
   const detached = activeStatus?.head.detached === true
@@ -125,6 +131,26 @@ export function StatusBar(): JSX.Element {
             {t('statusbar.degraded')}
           </span>
         )}
+        <button
+          type="button"
+          aria-pressed={graphActive}
+          title={t('activity.graph')}
+          aria-label={t('activity.graph')}
+          disabled={graphTarget === null}
+          onClick={() => {
+            if (graphTarget === null) return
+            const workspaceMode = graph.mode === 'workspace'
+            graph.openGraph(graphTarget)
+            // A timeline the user already lives in survives opening this tab.
+            if (workspaceMode) graph.setMode('workspace')
+          }}
+          className={`flex items-center gap-1 rounded px-1.5 py-0.5 hover:bg-ink/5 hover:text-ink disabled:opacity-40 ${
+            graphActive ? 'bg-ink/5 text-ink' : ''
+          }`}
+        >
+          <GraphIcon className="size-3.5" />
+          {t('activity.graph')}
+        </button>
         <button
           type="button"
           className="flex items-center gap-1 rounded px-1.5 py-0.5 hover:bg-ink/5 hover:text-ink"
