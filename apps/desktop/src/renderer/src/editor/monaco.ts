@@ -12,6 +12,8 @@ type WorkerLike = {
   getWorker?: (moduleId: string, label: string) => Worker | Promise<Worker>
 }
 
+export const DIFF_INLINE_BREAKPOINT = 900
+
 let loading: Promise<Monaco> | null = null
 const languageLoads = new Map<string, Promise<unknown>>()
 

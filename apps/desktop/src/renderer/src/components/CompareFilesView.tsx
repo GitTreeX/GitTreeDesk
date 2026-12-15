@@ -5,7 +5,7 @@ import { api } from '../api'
 import { baseName, useEditor, type CompareTab } from '../contexts/editor'
 import { compareViewFor } from '../editor/compare'
 import { ensureLanguage, languageIdForPath } from '../editor/languages'
-import { loadMonaco, type DiffEditor, type TextModel } from '../editor/monaco'
+import { DIFF_INLINE_BREAKPOINT, loadMonaco, type DiffEditor, type TextModel } from '../editor/monaco'
 import { EmptyPanel, ImagePairView, SideLabel, ToolbarChip, formatSize } from './DiffParts'
 
 const DEFAULT_FONT_FAMILY = "Menlo, Monaco, 'Courier New', monospace"
@@ -28,6 +28,7 @@ export function CompareFilesView({ tab }: { tab: CompareTab }): JSX.Element {
   const [reloadKey, setReloadKey] = useState(0)
   const [allowLarge, setAllowLarge] = useState(false)
   const [sideBySide, setSideBySide] = useState(true)
+  const [narrow, setNarrow] = useState(false)
   const [ignoreWhitespace, setIgnoreWhitespace] = useState(true)
 
   const containerRef = useRef<HTMLDivElement | null>(null)
@@ -67,6 +68,7 @@ export function CompareFilesView({ tab }: { tab: CompareTab }): JSX.Element {
     load.status === 'ready' && load.paths[0] === tab.leftPath && load.paths[1] === tab.rightPath ? load.sides : null
   const view = sides === null ? null : compareViewFor(paths, sides)
   const textReady = view !== null && view.kind === 'text'
+  const showingSideBySide = sideBySide && !narrow
 
   // The Monaco instance lives as long as the pair it shows: reloading only refills the two models.
   useEffect(() => {
@@ -84,7 +86,8 @@ export function CompareFilesView({ tab }: { tab: CompareTab }): JSX.Element {
         readOnly: true,
         originalEditable: false,
         automaticLayout: true,
-        renderSideBySide: sideBySide,
+        renderSideBySide: showingSideBySide,
+        renderSideBySideInlineBreakpoint: DIFF_INLINE_BREAKPOINT,
         ignoreTrimWhitespace: ignoreWhitespace,
         wordWrap: settings.wordWrap ? 'on' : 'off',
         fontSize: settings.fontSize,
@@ -126,8 +129,25 @@ export function CompareFilesView({ tab }: { tab: CompareTab }): JSX.Element {
   }, [sides, textReady])
 
   useEffect(() => {
-    diffRef.current?.updateOptions({ renderSideBySide: sideBySide, ignoreTrimWhitespace: ignoreWhitespace })
-  }, [sideBySide, ignoreWhitespace])
+    if (!textReady) return
+    const container = containerRef.current
+    if (container === null) return
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[0]
+      if (entry === undefined || entry.contentRect.width === 0) return
+      setNarrow(entry.contentRect.width <= DIFF_INLINE_BREAKPOINT)
+    })
+    observer.observe(container)
+    return () => observer.disconnect()
+  }, [textReady])
+
+  useEffect(() => {
+    diffRef.current?.updateOptions({
+      renderSideBySide: showingSideBySide,
+      renderSideBySideInlineBreakpoint: DIFF_INLINE_BREAKPOINT,
+      ignoreTrimWhitespace: ignoreWhitespace
+    })
+  }, [showingSideBySide, ignoreWhitespace])
 
   useEffect(() => {
     diffRef.current?.updateOptions({
@@ -155,8 +175,13 @@ export function CompareFilesView({ tab }: { tab: CompareTab }): JSX.Element {
           {baseName(tab.rightPath)}
         </span>
         <span className="min-w-0 flex-1" />
-        <ToolbarChip active={sideBySide} label={t('diff.sideBySide')} onClick={() => setSideBySide(true)} />
-        <ToolbarChip active={!sideBySide} label={t('diff.inline')} onClick={() => setSideBySide(false)} />
+        <ToolbarChip
+          active={showingSideBySide}
+          disabled={narrow}
+          label={t('diff.sideBySide')}
+          onClick={() => setSideBySide(true)}
+        />
+        <ToolbarChip active={!showingSideBySide} label={t('diff.inline')} onClick={() => setSideBySide(false)} />
         <ToolbarChip
           active={ignoreWhitespace}
           label={t('diff.ignoreWhitespace')}
@@ -209,7 +234,7 @@ export function CompareFilesView({ tab }: { tab: CompareTab }): JSX.Element {
 
       {sides !== null && view?.kind === 'text' && (
         <div className="flex min-h-0 flex-1 flex-col">
-          {sideBySide && (
+          {showingSideBySide && (
             <div className="flex shrink-0 border-b border-line">
               <SideLabel
                 label={baseName(tab.leftPath)}

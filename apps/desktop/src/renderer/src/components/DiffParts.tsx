@@ -14,20 +14,23 @@ export function shortLabel(label: string): string {
 export function ToolbarChip({
   active,
   label,
-  onClick
+  onClick,
+  disabled = false
 }: {
   active: boolean
   label: string
   onClick: () => void
+  disabled?: boolean
 }): JSX.Element {
   return (
     <button
       type="button"
       aria-pressed={active}
-      className={`whitespace-nowrap rounded border px-1.5 py-0.5 text-xs ${
+      disabled={disabled}
+      className={`whitespace-nowrap rounded border px-1.5 py-0.5 text-xs disabled:cursor-not-allowed disabled:opacity-40 ${
         active
           ? 'border-accent/60 bg-accent/15 text-ink'
-          : 'border-line text-muted hover:bg-ink/5 hover:text-ink'
+          : 'border-line text-muted enabled:hover:bg-ink/5 enabled:hover:text-ink'
       }`}
       onClick={onClick}
     >

@@ -6,6 +6,7 @@ import { useEditor, EMPTY_TREE_SHA, type CommitTab, type DiffTab } from '../cont
 import { useTerminal } from '../contexts/terminal'
 import { ensureLanguage, languageIdForPath } from '../editor/languages'
 import {
+  DIFF_INLINE_BREAKPOINT,
   loadMonaco,
   type DecorationCollection,
   type DiffEditor,
@@ -95,6 +96,7 @@ export function FileDiffView({ tab }: { tab: DiffTab | CommitTab }): JSX.Element
   const [allowLarge, setAllowLarge] = useState(false)
   const [stale, setStale] = useState(false)
   const [sideBySide, setSideBySide] = useState(true)
+  const [narrow, setNarrow] = useState(false)
   const [ignoreWhitespace, setIgnoreWhitespace] = useState(true)
   const [hunkMenu, setHunkMenu] = useState<{ x: number; y: number; index: number } | null>(null)
   const [lineMenu, setLineMenu] = useState<{ x: number; y: number; target: LineTarget } | null>(null)
@@ -166,6 +168,7 @@ export function FileDiffView({ tab }: { tab: DiffTab | CommitTab }): JSX.Element
       ? load.response
       : null
   const textReady = response !== null && response.kind === 'text'
+  const showingSideBySide = sideBySide && !narrow
 
   const hunks = useMemo(() => {
     if (response === null || hunkActions === null) return []
@@ -189,7 +192,8 @@ export function FileDiffView({ tab }: { tab: DiffTab | CommitTab }): JSX.Element
         readOnly: true,
         originalEditable: false,
         automaticLayout: true,
-        renderSideBySide: sideBySide,
+        renderSideBySide: showingSideBySide,
+        renderSideBySideInlineBreakpoint: DIFF_INLINE_BREAKPOINT,
         ignoreTrimWhitespace: ignoreWhitespace,
         wordWrap: settings.wordWrap ? 'on' : 'off',
         glyphMargin: true,
@@ -265,8 +269,25 @@ export function FileDiffView({ tab }: { tab: DiffTab | CommitTab }): JSX.Element
   }, [textReady, tab.path])
 
   useEffect(() => {
-    diffRef.current?.updateOptions({ renderSideBySide: sideBySide, ignoreTrimWhitespace: ignoreWhitespace })
-  }, [sideBySide, ignoreWhitespace])
+    if (!textReady) return
+    const container = containerRef.current
+    if (container === null) return
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[0]
+      if (entry === undefined || entry.contentRect.width === 0) return
+      setNarrow(entry.contentRect.width <= DIFF_INLINE_BREAKPOINT)
+    })
+    observer.observe(container)
+    return () => observer.disconnect()
+  }, [textReady])
+
+  useEffect(() => {
+    diffRef.current?.updateOptions({
+      renderSideBySide: showingSideBySide,
+      renderSideBySideInlineBreakpoint: DIFF_INLINE_BREAKPOINT,
+      ignoreTrimWhitespace: ignoreWhitespace
+    })
+  }, [showingSideBySide, ignoreWhitespace])
 
   useEffect(() => {
     diffRef.current?.updateOptions({
@@ -523,8 +544,13 @@ export function FileDiffView({ tab }: { tab: DiffTab | CommitTab }): JSX.Element
             </span>
           )}
           <span className="min-w-0 flex-1" />
-          <ToolbarChip active={sideBySide} label={t('diff.sideBySide')} onClick={() => setSideBySide(true)} />
-          <ToolbarChip active={!sideBySide} label={t('diff.inline')} onClick={() => setSideBySide(false)} />
+          <ToolbarChip
+            active={showingSideBySide}
+            disabled={narrow}
+            label={t('diff.sideBySide')}
+            onClick={() => setSideBySide(true)}
+          />
+          <ToolbarChip active={!showingSideBySide} label={t('diff.inline')} onClick={() => setSideBySide(false)} />
           <ToolbarChip
             active={ignoreWhitespace}
             label={t('diff.ignoreWhitespace')}
@@ -578,7 +604,7 @@ export function FileDiffView({ tab }: { tab: DiffTab | CommitTab }): JSX.Element
 
         {response !== null && response.kind === 'text' && (
           <div className="flex min-h-0 flex-1 flex-col">
-            {sideBySide && (
+            {showingSideBySide && (
               <div className="flex shrink-0 border-b border-line">
                 <SideLabel label={response.old.label} exists={response.old.exists} size={response.old.size} />
                 <SideLabel
