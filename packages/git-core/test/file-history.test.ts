@@ -60,8 +60,24 @@ async function lineageRepo(): Promise<string> {
   return dir
 }
 
+// A still-exiting git process can briefly hold a directory on Windows, so rm fails
+// with EBUSY until it is gone.
+async function removeDir(dir: string): Promise<void> {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      await rm(dir, { recursive: true, force: true })
+      return
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code
+      const retriable = code === 'EBUSY' || code === 'EPERM' || code === 'ENOTEMPTY'
+      if (!retriable || attempt >= 9) throw error
+      await new Promise((resolve) => setTimeout(resolve, 200))
+    }
+  }
+}
+
 afterEach(async () => {
-  for (const dir of dirs) await rm(dir, { recursive: true, force: true })
+  for (const dir of dirs) await removeDir(dir)
   dirs = []
 })
 

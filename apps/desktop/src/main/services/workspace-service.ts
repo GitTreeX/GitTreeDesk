@@ -595,6 +595,8 @@ export class WorkspaceService {
       recordScan(performance.now() - startedAt, result.repos.length)
       this.#stats = result.stats
     } catch (error) {
+      // Closing or reopening the workspace aborts the detached scan; that is expected.
+      if (this.#session !== session) return
       console.warn('[workspace] background repository refresh failed', error)
     }
   }
