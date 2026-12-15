@@ -184,7 +184,12 @@ function TabStrip({
           onSelect: () => editor.closeRight(tab.id)
         },
         { label: t('tabs.closeOthers'), disabled: tabs.length < 2, onSelect: () => editor.closeOthers(tab.id) },
-        { label: t('tabs.closeAll'), onSelect: () => editor.closeAll() }
+        { label: t('tabs.closeAll'), onSelect: () => editor.closeAll() },
+        { label: '', separator: true },
+        {
+          label: t(vertical ? 'tabs.switchToHorizontal' : 'tabs.switchToVertical'),
+          onSelect: onToggleLayout
+        }
       ]
       const path = absolutePath(tab)
       if (path === null) return items
@@ -209,7 +214,7 @@ function TabStrip({
       )
       return [...items, ...fileItems]
     },
-    [absolutePath, copyPath, editor, t, tree]
+    [absolutePath, copyPath, editor, t, tree, vertical, onToggleLayout]
   )
 
   const toggleLabel = t(vertical ? 'tabs.switchToHorizontal' : 'tabs.switchToVertical')
