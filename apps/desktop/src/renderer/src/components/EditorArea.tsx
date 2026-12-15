@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useState, type JSX, type MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { TabLayoutValue } from '@gitreedesk/shared'
 import { api } from '../api'
 import { tabLabel, useEditor, type EditorTab, type FileTab } from '../contexts/editor'
 import { useSettings } from '../contexts/settings'
 import { useTreeUi } from '../contexts/tree'
 import { loadMonaco } from '../editor/monaco'
 import { notifyError } from '../notify'
-import { resolveTheme } from '../theme'
+import { normalizeTabLayout, resolveTheme } from '../theme'
+import { useSettingValue } from '../use-setting-value'
 import { CompareFilesView } from './CompareFilesView'
 import { ContextMenu, type ContextMenuItem } from './ContextMenu'
 import { FileDiffView } from './FileDiffView'
@@ -16,6 +18,7 @@ import { KeyboardShortcutsView } from './KeyboardShortcutsView'
 import { PromptDialog } from './PromptDialog'
 import { SettingsView } from './SettingsView'
 import { WorkspaceOverview } from './WorkspaceOverview'
+import { HorizontalTabsIcon, VerticalTabsIcon } from './icons'
 
 const THEME_DARK = 'gtd-dark'
 const THEME_LIGHT = 'gtd-light'
@@ -38,6 +41,12 @@ function defineThemes(monaco: Awaited<ReturnType<typeof loadMonaco>>): void {
 export function EditorArea(): JSX.Element {
   const editor = useEditor()
   const { theme } = useSettings()
+  const [tabLayout, setTabLayout] = useSettingValue<TabLayoutValue>(
+    ['appearance', 'tabLayout'],
+    'horizontal',
+    normalizeTabLayout
+  )
+  const vertical = tabLayout === 'vertical'
 
   useEffect(() => {
     let live = true
@@ -64,9 +73,12 @@ export function EditorArea(): JSX.Element {
   if (editor.tabs.length === 0) return <WorkspaceOverview />
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <TabStrip />
-      <div className="relative flex min-h-0 flex-1 flex-col">
+    <div className={`flex min-h-0 flex-1 ${vertical ? 'flex-row' : 'flex-col'}`}>
+      <TabStrip
+        vertical={vertical}
+        onToggleLayout={() => setTabLayout(vertical ? 'horizontal' : 'vertical')}
+      />
+      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
         {editor.tabs.map((tab) => (
           <div
             key={tab.id}
@@ -95,7 +107,13 @@ export function EditorArea(): JSX.Element {
   )
 }
 
-function TabStrip(): JSX.Element {
+function TabStrip({
+  vertical,
+  onToggleLayout
+}: {
+  vertical: boolean
+  onToggleLayout: () => void
+}): JSX.Element {
   const { t } = useTranslation()
   const editor = useEditor()
   const tree = useTreeUi()
@@ -194,8 +212,25 @@ function TabStrip(): JSX.Element {
     [absolutePath, copyPath, editor, t, tree]
   )
 
+  const toggleLabel = t(vertical ? 'tabs.switchToHorizontal' : 'tabs.switchToVertical')
+
   return (
-    <div role="tablist" className="flex h-9 shrink-0 items-stretch overflow-x-auto border-b border-line bg-panel">
+    <div
+      className={
+        vertical
+          ? 'flex w-44 shrink-0 flex-col border-r border-line bg-panel'
+          : 'flex h-9 shrink-0 items-stretch border-b border-line bg-panel'
+      }
+    >
+      <div
+        role="tablist"
+        aria-orientation={vertical ? 'vertical' : 'horizontal'}
+        className={
+          vertical
+            ? 'flex min-h-0 flex-1 flex-col overflow-y-auto'
+            : 'flex min-w-0 flex-1 items-stretch overflow-x-auto'
+        }
+      >
       {editor.tabs.map((tab) => {
         const active = tab.id === editor.activeId
         const dirty = editor.dirtyIds.has(tab.id)
@@ -212,9 +247,11 @@ function TabStrip(): JSX.Element {
             role="tab"
             aria-selected={active}
             title={absolutePath(tab) ?? label}
-            className={`group flex max-w-56 shrink-0 cursor-default items-center gap-1.5 border-r border-line px-2.5 text-xs select-none ${
-              active ? 'bg-canvas text-ink' : 'text-muted hover:bg-ink/5 hover:text-ink'
-            }`}
+            className={`group flex shrink-0 cursor-default items-center gap-1.5 px-2.5 text-xs select-none ${
+              vertical
+                ? 'h-8 w-full border-b border-line'
+                : 'h-full max-w-56 border-r border-line'
+            } ${active ? 'bg-canvas text-ink' : 'text-muted hover:bg-ink/5 hover:text-ink'}`}
             onClick={() => {
               editor.activateTab(tab.id)
               editor.pinTab(tab.id)
@@ -247,6 +284,25 @@ function TabStrip(): JSX.Element {
           </div>
         )
       })}
+      </div>
+
+      <button
+        type="button"
+        title={toggleLabel}
+        aria-label={toggleLabel}
+        className={
+          vertical
+            ? 'flex h-8 shrink-0 items-center justify-center border-t border-line text-muted hover:bg-ink/5 hover:text-ink'
+            : 'flex w-8 shrink-0 items-center justify-center border-l border-line text-muted hover:bg-ink/5 hover:text-ink'
+        }
+        onClick={onToggleLayout}
+      >
+        {vertical ? (
+          <HorizontalTabsIcon className="size-4" />
+        ) : (
+          <VerticalTabsIcon className="size-4" />
+        )}
+      </button>
 
       {menu !== null && (
         <ContextMenu

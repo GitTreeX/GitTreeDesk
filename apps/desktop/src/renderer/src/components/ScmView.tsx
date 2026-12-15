@@ -147,6 +147,7 @@ export function ScmView(): JSX.Element {
   const [untrackedLimits, setUntrackedLimits] = useState<ReadonlyMap<string, number>>(new Map())
   const [menu, setMenu] = useState<{ x: number; y: number; item: FlatItem } | null>(null)
   const [discardRows, setDiscardRows] = useState<FlatItem[] | null>(null)
+  const [scrollTarget, setScrollTarget] = useState<string | null>(null)
   const anchorRef = useRef<string | null>(null)
   const listRef = useRef<HTMLDivElement | null>(null)
   const rowRefs = useRef(new Map<string, HTMLDivElement>())
@@ -411,11 +412,64 @@ export function ScmView(): JSX.Element {
     rowRefs.current.get(id)?.scrollIntoView({ block: 'nearest' })
   }
 
+  const syncExplorer = useCallback(
+    (item: FlatItem): void => {
+      tree.requestExplorerSelection(absPath(item.section.record, item.row.path))
+    },
+    [tree]
+  )
+
   const selectSingle = (id: string): void => {
     setCursorId(id)
     anchorRef.current = id
     setSelected(new Set([id]))
+    const item = items.find((entry) => entry.id === id)
+    if (item !== undefined) syncExplorer(item)
   }
+
+  // Selection requests from the Explorer: reveal and select matching rows without
+  // opening a diff or echoing a selection request back to the Explorer.
+  const pendingScmReveal = tree.pendingScmReveal
+  useEffect(() => {
+    if (pendingScmReveal === null) return
+    tree.consumeScmReveal()
+    const matches: FlatItem[] = []
+    for (const section of sections) {
+      for (const block of section.groups) {
+        for (const row of block.rows) {
+          if (absPath(section.record, row.path) === pendingScmReveal) {
+            matches.push({ id: itemId(section, row), section, row })
+          }
+        }
+      }
+    }
+    if (matches.length === 0) {
+      setSelected(new Set())
+      setCursorId(null)
+      anchorRef.current = null
+      return
+    }
+    const collapsedKeys = new Set(tree.scmCollapsed)
+    let expanded = false
+    for (const match of matches) {
+      if (collapsedKeys.delete(repoCollapseKey(match.section.key))) expanded = true
+      if (collapsedKeys.delete(groupCollapseKey(match.section.key, match.row.group))) expanded = true
+    }
+    if (expanded) tree.setScmCollapsed([...collapsedKeys])
+    const ids = matches.map((match) => match.id)
+    setSelected(new Set(ids))
+    setCursorId(ids[0] ?? null)
+    anchorRef.current = ids[0] ?? null
+    setScrollTarget(ids[0] ?? null)
+  }, [pendingScmReveal, sections, tree])
+
+  useEffect(() => {
+    if (scrollTarget === null) return
+    const element = rowRefs.current.get(scrollTarget)
+    if (element === undefined) return
+    setScrollTarget(null)
+    element.scrollIntoView({ block: 'nearest' })
+  }, [scrollTarget, items])
 
   const openDiff = useCallback(
     (item: FlatItem, preview: boolean): void => {
@@ -440,6 +494,7 @@ export function ScmView(): JSX.Element {
       })
       setCursorId(item.id)
       anchorRef.current = item.id
+      syncExplorer(item)
       return
     }
     if (event.shiftKey && anchorRef.current !== null) {
@@ -449,6 +504,7 @@ export function ScmView(): JSX.Element {
         const [start, end] = from <= to ? [from, to] : [to, from]
         setSelected(new Set(items.slice(start, end + 1).map((entry) => entry.id)))
         setCursorId(item.id)
+        syncExplorer(item)
         return
       }
     }

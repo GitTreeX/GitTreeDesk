@@ -3,10 +3,12 @@ import {
   DENSITY_VALUES,
   GRAPH_CURVE_VALUES,
   GRAPH_DENSITY_VALUES,
+  TAB_LAYOUT_VALUES,
   type AccentValue,
   type DensityValue,
   type GraphCurveValue,
-  type GraphDensityValue
+  type GraphDensityValue,
+  type TabLayoutValue
 } from '@gitreedesk/shared'
 
 export type ThemePreference = 'system' | 'light' | 'dark'
@@ -46,6 +48,12 @@ export function normalizeGraphDensity(value: unknown): GraphDensityValue | null 
 export function normalizeGraphCurve(value: unknown): GraphCurveValue | null {
   return typeof value === 'string' && (GRAPH_CURVE_VALUES as readonly string[]).includes(value)
     ? (value as GraphCurveValue)
+    : null
+}
+
+export function normalizeTabLayout(value: unknown): TabLayoutValue | null {
+  return typeof value === 'string' && (TAB_LAYOUT_VALUES as readonly string[]).includes(value)
+    ? (value as TabLayoutValue)
     : null
 }
 

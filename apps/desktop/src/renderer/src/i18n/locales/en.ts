@@ -158,7 +158,9 @@ const en = {
     closeLeft: 'Close to the Left',
     closeRight: 'Close to the Right',
     closeOthers: 'Close Others',
-    closeAll: 'Close All'
+    closeAll: 'Close All',
+    switchToVertical: 'Switch to vertical tabs',
+    switchToHorizontal: 'Switch to horizontal tabs'
   },
   editor: {
     readOnlyBadge: 'Read-only',
@@ -1001,6 +1003,7 @@ const en = {
       graphDensity: 'Commit graph density',
       graphCurve: 'Commit graph line style',
       accent: 'Accent color',
+      tabLayout: 'Tab layout',
       locale: 'Language',
       editorFontSize: 'Font size',
       editorFontFamily: 'Font family',
@@ -1027,6 +1030,7 @@ const en = {
     },
     hints: {
       theme: 'System follows the OS appearance.',
+      tabLayout: 'Arrange editor, diff and commit graph tabs along the top (horizontal) or down the left side (vertical).',
       editorFontFamily: 'Leave empty for the default monospace font.',
       editorInsertSpaces: 'Indent with spaces instead of tab characters.',
       editorCommand: 'Command run by "Open in VS Code". Leave empty to use "code".',
@@ -1046,6 +1050,7 @@ const en = {
       graphDensity: { compact: 'Compact', normal: 'Normal', comfortable: 'Comfortable' },
       graphCurve: { smooth: 'Smooth curves', straight: 'Straight lines' },
       accent: { blue: 'Blue', green: 'Green', violet: 'Violet', amber: 'Amber', rose: 'Rose' },
+      tabLayout: { horizontal: 'Horizontal', vertical: 'Vertical' },
       locale: { en: 'English', 'zh-Hans': '中文' },
       pullStrategy: { 'ff-only': 'Fast-forward only', merge: 'Merge', rebase: 'Rebase' },
       untrackedStrategy: { normal: 'Folders collapsed', all: 'List all files' },

@@ -159,7 +159,9 @@ export const zhHansResource: TranslationResource = {
     closeLeft: '关闭左侧标签页',
     closeRight: '关闭右侧标签页',
     closeOthers: '关闭其他标签页',
-    closeAll: '关闭全部标签页'
+    closeAll: '关闭全部标签页',
+    switchToVertical: '切换为垂直标签页',
+    switchToHorizontal: '切换为水平标签页'
   },
   editor: {
     readOnlyBadge: '只读',
@@ -982,6 +984,7 @@ export const zhHansResource: TranslationResource = {
       graphDensity: '提交图密度',
       graphCurve: '提交图线条样式',
       accent: '强调色',
+      tabLayout: '标签页布局',
       locale: '语言',
       editorFontSize: '字号',
       editorFontFamily: '字体',
@@ -1008,6 +1011,7 @@ export const zhHansResource: TranslationResource = {
     },
     hints: {
       theme: '选择“跟随系统”时随操作系统外观切换。',
+      tabLayout: '代码编辑器、差异与提交图的标签页横向排列在顶部，或纵向排列在左侧。',
       editorFontFamily: '留空使用默认等宽字体。',
       editorInsertSpaces: '缩进时使用空格代替制表符。',
       editorCommand: '"在 VS Code 中打开" 执行的命令。留空则使用 "code"。',
@@ -1027,6 +1031,7 @@ export const zhHansResource: TranslationResource = {
       graphDensity: { compact: '紧凑', normal: '正常', comfortable: '宽松' },
       graphCurve: { smooth: '平滑曲线', straight: '折线' },
       accent: { blue: '蓝色', green: '绿色', violet: '紫色', amber: '琥珀色', rose: '玫红' },
+      tabLayout: { horizontal: '水平', vertical: '垂直' },
       locale: { en: 'English', 'zh-Hans': '中文' },
       pullStrategy: { 'ff-only': '仅快进', merge: '合并', rebase: '变基' },
       untrackedStrategy: { normal: '文件夹收起', all: '列出全部文件' },

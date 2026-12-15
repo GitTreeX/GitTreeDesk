@@ -46,6 +46,7 @@ describe('SETTINGS_SURFACE', () => {
       'appearance.graphDensity',
       'appearance.graphCurve',
       'appearance.accent',
+      'appearance.tabLayout',
       'locale'
     ])
     expect(settingDefault(['density'])).toBeUndefined()

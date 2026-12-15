@@ -390,3 +390,21 @@ export function ArrowUpCircleIcon({ className }: IconProps): JSX.Element {
     </svg>
   )
 }
+
+export function VerticalTabsIcon({ className }: IconProps): JSX.Element {
+  return (
+    <svg {...iconProps(className)} aria-hidden="true">
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <line x1="9" x2="9" y1="4" y2="20" />
+    </svg>
+  )
+}
+
+export function HorizontalTabsIcon({ className }: IconProps): JSX.Element {
+  return (
+    <svg {...iconProps(className)} aria-hidden="true">
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <line x1="3" x2="21" y1="9" y2="9" />
+    </svg>
+  )
+}

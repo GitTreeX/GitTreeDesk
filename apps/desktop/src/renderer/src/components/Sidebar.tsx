@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { RepoRecord, RepoStatus } from '@gitreedesk/shared'
+import { useShellLayout } from '../contexts/layout'
 import { useTreeUi, type TreeViewKind } from '../contexts/tree'
 import { useWorkspace } from '../contexts/workspace'
 import { checkoutKey } from '../tree/repos-model'
@@ -21,7 +22,7 @@ import { CollapseAllIcon, ExpandAllIcon, SlidersIcon } from './icons'
 const VIEWS: readonly TreeViewKind[] = ['explorer', 'repos']
 const NO_RECORDS: readonly RepoRecord[] = []
 
-export function Sidebar(): JSX.Element {
+export function ExplorerSidebar(): JSX.Element {
   const { descriptor } = useWorkspace()
   const tree = useTreeUi()
 
@@ -29,14 +30,25 @@ export function Sidebar(): JSX.Element {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {tree.panel === 'scm' ? <ScmHeader /> : <TreeHeader />}
-      {tree.panel === 'scm' ? (
-        <ScmView key={descriptor.root} />
-      ) : tree.view === 'explorer' ? (
+      <TreeHeader />
+      {tree.view === 'explorer' ? (
         <ExplorerView key={descriptor.root} />
       ) : (
         <ReposView key={descriptor.root} />
       )}
+    </div>
+  )
+}
+
+export function ScmSidebar(): JSX.Element {
+  const { descriptor } = useWorkspace()
+
+  if (descriptor === null) return <div className="min-h-0 flex-1 overflow-auto" />
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <ScmHeader />
+      <ScmView key={descriptor.root} />
     </div>
   )
 }
@@ -96,6 +108,7 @@ function ScmHeader(): JSX.Element {
   const { t } = useTranslation()
   const { descriptor, statuses } = useWorkspace()
   const tree = useTreeUi()
+  const layout = useShellLayout()
   const [optionsOpen, setOptionsOpen] = useState(false)
   const records = descriptor?.records ?? NO_RECORDS
 
@@ -198,7 +211,7 @@ function ScmHeader(): JSX.Element {
           onCheckNone={() => tree.setScmDeselected(records.map((record) => checkoutKey(record)))}
           onOpenRepos={() => {
             tree.setView('repos')
-            tree.setPanel('tree')
+            layout.setPanelCollapsed('explorer', false)
           }}
           onClose={() => setOptionsOpen(false)}
         />

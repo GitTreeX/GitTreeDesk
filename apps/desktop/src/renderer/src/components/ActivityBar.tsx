@@ -2,18 +2,16 @@ import type { JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useEditor } from '../contexts/editor'
 import { useGraph } from '../contexts/graph'
+import { useShellLayout } from '../contexts/layout'
 import { useReposUi } from '../contexts/repos'
-import { useTreeUi, type SidebarPanel } from '../contexts/tree'
-import { BranchIcon, ChangesIcon, GraphIcon, SettingsIcon } from './icons'
+import { useTreeUi } from '../contexts/tree'
+import { allColumns } from '../shell/layout-model'
+import { DOCK_PANELS } from '../shell/panels'
+import { GraphIcon, SettingsIcon } from './icons'
 
-export function ActivityBar({
-  collapsed,
-  onSelect
-}: {
-  collapsed: boolean
-  onSelect: (panel: SidebarPanel) => void
-}): JSX.Element {
+export function ActivityBar(): JSX.Element {
   const { t } = useTranslation()
+  const layout = useShellLayout()
   const tree = useTreeUi()
   const editor = useEditor()
   const graph = useGraph()
@@ -21,31 +19,34 @@ export function ActivityBar({
   const activeRecord = repoUi.activeRecord
   const graphTarget = activeRecord !== null && activeRecord.gitDir.length > 0 ? activeRecord : null
 
-  const panelButton = (panel: SidebarPanel, label: string, icon: JSX.Element): JSX.Element => {
-    const active = !collapsed && tree.panel === panel
-    return (
-      <button
-        type="button"
-        aria-pressed={active}
-        title={label}
-        aria-label={label}
-        onClick={() => onSelect(panel)}
-        className={`flex size-9 items-center justify-center rounded-md ${
-          active ? 'bg-ink/5 text-ink' : 'text-muted hover:bg-ink/5 hover:text-ink'
-        }`}
-      >
-        {icon}
-      </button>
-    )
-  }
-
   const settingsActive = editor.activeTab?.kind === 'settings'
   const graphActive = editor.activeTab?.kind === 'graph'
 
   return (
     <nav className="flex w-12 shrink-0 flex-col items-center gap-1 border-r border-line bg-panel py-2">
-      {panelButton('tree', t('activity.tree'), <BranchIcon className="size-5" />)}
-      {panelButton('scm', t('activity.scm'), <ChangesIcon className="size-5" />)}
+      {allColumns(layout.layout).map((column) => {
+        const panel = DOCK_PANELS[column.id]
+        const label = t(panel.labelKey)
+        const active = !column.collapsed
+        return (
+          <button
+            key={column.id}
+            type="button"
+            aria-pressed={active}
+            title={label}
+            aria-label={label}
+            onClick={() => {
+              if (column.id === 'scm' && column.collapsed) tree.requestScmFocus()
+              layout.togglePanel(column.id)
+            }}
+            className={`flex size-9 items-center justify-center rounded-md ${
+              active ? 'bg-ink/5 text-ink' : 'text-muted hover:bg-ink/5 hover:text-ink'
+            }`}
+          >
+            {panel.icon}
+          </button>
+        )
+      })}
       <button
         type="button"
         aria-pressed={graphActive}

@@ -53,6 +53,7 @@ export const DENSITY_VALUES = ['comfortable', 'compact'] as const
 export const GRAPH_DENSITY_VALUES = ['compact', 'normal', 'comfortable'] as const
 export const GRAPH_CURVE_VALUES = ['smooth', 'straight'] as const
 export const ACCENT_VALUES = ['blue', 'green', 'violet', 'amber', 'rose'] as const
+export const TAB_LAYOUT_VALUES = ['horizontal', 'vertical'] as const
 export const LOCALE_VALUES = ['en', 'zh-Hans'] as const
 export const PULL_STRATEGY_VALUES = ['ff-only', 'merge', 'rebase'] as const
 export const UNTRACKED_STRATEGY_VALUES = ['normal', 'all'] as const
@@ -60,6 +61,7 @@ export const COMMIT_PROVIDER_VALUES = ['offline', 'openai-compatible'] as const
 export const LOG_LEVEL_VALUES = ['error', 'warn', 'info', 'debug'] as const
 
 export type AccentValue = (typeof ACCENT_VALUES)[number]
+export type TabLayoutValue = (typeof TAB_LAYOUT_VALUES)[number]
 export type DensityValue = (typeof DENSITY_VALUES)[number]
 export type GraphDensityValue = (typeof GRAPH_DENSITY_VALUES)[number]
 export type GraphCurveValue = (typeof GRAPH_CURVE_VALUES)[number]
@@ -107,6 +109,13 @@ export const SETTINGS_SURFACE: readonly SettingDescriptor[] = [
     group: 'appearance',
     default: 'blue',
     options: ACCENT_VALUES
+  },
+  {
+    type: 'enum',
+    keyPath: ['appearance', 'tabLayout'],
+    group: 'appearance',
+    default: 'horizontal',
+    options: TAB_LAYOUT_VALUES
   },
   { type: 'enum', keyPath: ['locale'], group: 'appearance', default: 'en', options: LOCALE_VALUES },
   { type: 'number', keyPath: ['editor', 'fontSize'], group: 'editor', default: 13, min: 8, max: 32, integer: true },

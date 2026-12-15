@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   nextTheme,
   normalizeGraphCurve,
+  normalizeTabLayout,
   normalizeTheme,
   resolveTheme
 } from '../src/renderer/src/theme'
@@ -33,6 +34,15 @@ describe('normalizeTheme', () => {
     expect(normalizeTheme('system')).toBe('system')
     expect(normalizeTheme('solarized')).toBe('system')
     expect(normalizeTheme(undefined)).toBe('system')
+  })
+})
+
+describe('normalizeTabLayout', () => {
+  it('accepts known layouts and rejects everything else', () => {
+    expect(normalizeTabLayout('horizontal')).toBe('horizontal')
+    expect(normalizeTabLayout('vertical')).toBe('vertical')
+    expect(normalizeTabLayout('diagonal')).toBeNull()
+    expect(normalizeTabLayout(undefined)).toBeNull()
   })
 })
 

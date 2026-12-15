@@ -2,6 +2,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -10,14 +11,20 @@ import {
   type ReactNode
 } from 'react'
 import type { RepoRecord } from '@gitreedesk/shared'
+import { api } from '../api'
 import type { RepoFilters } from '../tree/repos-model'
 import { DEFAULT_SCM_GROUPS, type ScmGroupVisibility } from '../tree/scm-model'
 import { useUiState } from '../use-ui-state'
+import { useShellLayout } from './layout'
+import { useWorkspace } from './workspace'
 
 export type TreeViewKind = 'explorer' | 'repos'
 
-/** Primary sidebar the activity bar switches between. */
-export type SidebarPanel = 'tree' | 'scm'
+export interface ExplorerRevealRequest {
+  path: string
+  /** Move keyboard focus into the Explorer tree once revealed. */
+  focus: boolean
+}
 
 export interface ViewOptions {
   kindBadges: boolean
@@ -87,8 +94,6 @@ export interface ReposActions {
 interface TreeUiContextValue {
   view: TreeViewKind
   setView: (next: TreeViewKind) => void
-  panel: SidebarPanel
-  setPanel: (next: SidebarPanel) => void
   viewOptions: ViewOptions
   setViewOptions: (next: ViewOptions) => void
   filters: RepoFilters
@@ -114,10 +119,15 @@ interface TreeUiContextValue {
   pendingRepoFocus: string | null
   requestRepoFocus: (key: string) => void
   consumeRepoFocus: () => void
-  /** Absolute path the Explorer should reveal; set from editor tabs. */
-  pendingExplorerReveal: string | null
+  /** Absolute path the Explorer should reveal; set from editor tabs or Source Control. */
+  pendingExplorerReveal: ExplorerRevealRequest | null
   requestExplorerReveal: (path: string) => void
+  requestExplorerSelection: (path: string) => void
   consumeExplorerReveal: () => void
+  /** Absolute path the Source Control view should select; set from the Explorer. */
+  pendingScmReveal: string | null
+  requestScmReveal: (path: string) => void
+  consumeScmReveal: () => void
   /** Bumped to move keyboard focus into the Source Control list. */
   scmFocusTicket: number
   requestScmFocus: () => void
@@ -131,7 +141,6 @@ interface TreeUiContextValue {
 const TreeUiContext = createContext<TreeUiContextValue | null>(null)
 
 const VIEW_KEY = 'tree.view'
-const PANEL_KEY = 'sidebar.panel'
 const VIEW_OPTIONS_KEY = 'tree.viewOptions'
 const FILTERS_KEY = 'tree.filters'
 const SCM_KEY = 'tree.scmDeselected'
@@ -141,10 +150,6 @@ const SCM_COLLAPSED_KEY = 'scm.collapsed'
 
 function sanitizeView(stored: unknown): TreeViewKind | null {
   return stored === 'explorer' || stored === 'repos' ? stored : null
-}
-
-function sanitizePanel(stored: unknown): SidebarPanel | null {
-  return stored === 'tree' || stored === 'scm' ? stored : null
 }
 
 function sanitizeViewOptions(stored: unknown): ViewOptions | null {
@@ -181,8 +186,10 @@ function sanitizeBoolean(stored: unknown): boolean | null {
 }
 
 export function TreeUiProvider({ children }: { children: ReactNode }): JSX.Element {
+  const layout = useShellLayout()
+  const workspace = useWorkspace()
+  const root = workspace.descriptor?.root ?? null
   const [view, setView] = useUiState<TreeViewKind>(VIEW_KEY, 'explorer', sanitizeView)
-  const [panel, setPanel] = useUiState<SidebarPanel>(PANEL_KEY, 'tree', sanitizePanel)
   const [viewOptions, setViewOptions] = useUiState<ViewOptions>(
     VIEW_OPTIONS_KEY,
     DEFAULT_VIEW_OPTIONS,
@@ -203,12 +210,23 @@ export function TreeUiProvider({ children }: { children: ReactNode }): JSX.Eleme
   const [scmCollapsed, setScmCollapsedState] = useUiState<string[]>(SCM_COLLAPSED_KEY, [], sanitizeKeys)
   const [quickPickOpen, setQuickPickOpen] = useState(false)
   const [pendingRepoFocus, setPendingRepoFocus] = useState<string | null>(null)
-  const [pendingExplorerReveal, setPendingExplorerReveal] = useState<string | null>(null)
+  const [pendingExplorerReveal, setPendingExplorerReveal] = useState<ExplorerRevealRequest | null>(null)
+  const [pendingScmReveal, setPendingScmReveal] = useState<string | null>(null)
   const [scmFocusTicket, setScmFocusTicket] = useState(0)
   const explorerActions = useRef<ExplorerActions | null>(null)
   const scmActions = useRef<ScmActions | null>(null)
   const reposActions = useRef<ReposActions | null>(null)
   const commitActions = useRef<CommitActions | null>(null)
+
+  // The workspace root stays watched for as long as it is open: both dock columns
+  // cover working-tree changes from it, even when one of them is collapsed.
+  useEffect(() => {
+    if (root === null) return
+    void api.invoke('fs:watch', { path: root }).catch(() => undefined)
+    return () => {
+      void api.invoke('fs:unwatch', { path: root }).catch(() => undefined)
+    }
+  }, [root])
 
   const isScmSelected = useCallback(
     (key: string) => !scmDeselected.includes(key),
@@ -245,10 +263,10 @@ export function TreeUiProvider({ children }: { children: ReactNode }): JSX.Eleme
     (key: string) => {
       setPendingRepoFocus(key)
       setView('repos')
-      setPanel('tree')
+      layout.setPanelCollapsed('explorer', false)
       setQuickPickOpen(false)
     },
-    [setView, setPanel]
+    [setView, layout]
   )
 
   const consumeRepoFocus = useCallback(() => setPendingRepoFocus(null), [])
@@ -256,20 +274,30 @@ export function TreeUiProvider({ children }: { children: ReactNode }): JSX.Eleme
   const requestExplorerReveal = useCallback(
     (path: string) => {
       setView('explorer')
-      setPanel('tree')
-      setPendingExplorerReveal(path)
+      layout.setPanelCollapsed('explorer', false)
+      setPendingExplorerReveal({ path, focus: true })
     },
-    [setView, setPanel]
+    [setView, layout]
+  )
+
+  const requestExplorerSelection = useCallback(
+    (path: string) => {
+      setView('explorer')
+      setPendingExplorerReveal({ path, focus: false })
+    },
+    [setView]
   )
 
   const consumeExplorerReveal = useCallback(() => setPendingExplorerReveal(null), [])
+
+  const requestScmReveal = useCallback((path: string) => setPendingScmReveal(path), [])
+
+  const consumeScmReveal = useCallback(() => setPendingScmReveal(null), [])
 
   const value = useMemo(
     () => ({
       view,
       setView,
-      panel,
-      setPanel,
       viewOptions,
       setViewOptions,
       filters,
@@ -292,7 +320,11 @@ export function TreeUiProvider({ children }: { children: ReactNode }): JSX.Eleme
       consumeRepoFocus,
       pendingExplorerReveal,
       requestExplorerReveal,
+      requestExplorerSelection,
       consumeExplorerReveal,
+      pendingScmReveal,
+      requestScmReveal,
+      consumeScmReveal,
       scmFocusTicket,
       requestScmFocus,
       explorerActions,
@@ -303,8 +335,6 @@ export function TreeUiProvider({ children }: { children: ReactNode }): JSX.Eleme
     [
       view,
       setView,
-      panel,
-      setPanel,
       viewOptions,
       setViewOptions,
       filters,
@@ -327,7 +357,11 @@ export function TreeUiProvider({ children }: { children: ReactNode }): JSX.Eleme
       consumeRepoFocus,
       pendingExplorerReveal,
       requestExplorerReveal,
+      requestExplorerSelection,
       consumeExplorerReveal,
+      pendingScmReveal,
+      requestScmReveal,
+      consumeScmReveal,
       scmFocusTicket,
       requestScmFocus
     ]

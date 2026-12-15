@@ -25,22 +25,15 @@ import { ReposUiProvider, useReposUi } from './contexts/repos'
 import { SettingsProvider, useSettings, type InitialSettings } from './contexts/settings'
 import { SubmodulesProvider, useSubmodules } from './contexts/submodules'
 import { TerminalProvider, useTerminal } from './contexts/terminal'
-import { TreeUiProvider, useTreeUi, type SidebarPanel } from './contexts/tree'
+import { ShellLayoutProvider, useShellLayout } from './contexts/layout'
+import { TreeUiProvider, useTreeUi } from './contexts/tree'
 import { UpdateProvider, useUpdate } from './contexts/update'
 import { WorkspaceProvider, useWorkspace } from './contexts/workspace'
 import { nextTheme } from './theme'
+import { allColumns, findColumn } from './shell/layout-model'
 import { checkoutKey } from './tree/repos-model'
 
-const SIDEBAR_WIDTH_KEY = 'shell.sidebarWidth'
-const SIDEBAR_COLLAPSED_KEY = 'shell.sidebarCollapsed'
 const TRUST_PROMPTED_KEY = 'trust.promptedRoots'
-const DEFAULT_SIDEBAR_WIDTH = 300
-const MIN_SIDEBAR_WIDTH = 220
-const MAX_SIDEBAR_WIDTH = 560
-
-function clampWidth(value: number): number {
-  return Math.min(MAX_SIDEBAR_WIDTH, Math.max(MIN_SIDEBAR_WIDTH, value))
-}
 
 function persist(key: string, value: unknown): void {
   void api.invoke('ui-state:set', { key, value }).catch((error: unknown) => {
@@ -52,25 +45,27 @@ export function App({ initialSettings }: { initialSettings: InitialSettings }): 
   return (
     <SettingsProvider initial={initialSettings}>
       <CommandsProvider>
-        <WorkspaceProvider>
-          <TreeUiProvider>
-            <EditorProvider>
-              <GraphProvider>
-                <ReposUiProvider>
-                  <TerminalProvider>
-                    <SubmodulesProvider>
-                      <OperationsProvider>
-                        <UpdateProvider>
-                          <AppRoot />
-                        </UpdateProvider>
-                      </OperationsProvider>
-                    </SubmodulesProvider>
-                  </TerminalProvider>
-                </ReposUiProvider>
-              </GraphProvider>
-            </EditorProvider>
-          </TreeUiProvider>
-        </WorkspaceProvider>
+        <ShellLayoutProvider>
+          <WorkspaceProvider>
+            <TreeUiProvider>
+              <EditorProvider>
+                <GraphProvider>
+                  <ReposUiProvider>
+                    <TerminalProvider>
+                      <SubmodulesProvider>
+                        <OperationsProvider>
+                          <UpdateProvider>
+                            <AppRoot />
+                          </UpdateProvider>
+                        </OperationsProvider>
+                      </SubmodulesProvider>
+                    </TerminalProvider>
+                  </ReposUiProvider>
+                </GraphProvider>
+              </EditorProvider>
+            </TreeUiProvider>
+          </WorkspaceProvider>
+        </ShellLayoutProvider>
       </CommandsProvider>
     </SettingsProvider>
   )
@@ -80,6 +75,7 @@ function AppRoot(): JSX.Element {
   const settings = useSettings()
   const workspace = useWorkspace()
   const tree = useTreeUi()
+  const layout = useShellLayout()
   const editor = useEditor()
   const graph = useGraph()
   const repoUi = useReposUi()
@@ -89,31 +85,11 @@ function AppRoot(): JSX.Element {
   const update = useUpdate()
   const { registry, keybindings } = useCommands()
   const [paletteOpen, setPaletteOpen] = useState(false)
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
-  const [sidebarWidth, setSidebarWidth] = useState(DEFAULT_SIDEBAR_WIDTH)
   const [trustPromptedRoots, setTrustPromptedRoots] = useState<readonly string[]>([])
   const [dropActive, setDropActive] = useState(false)
   const [perfOpen, setPerfOpen] = useState(false)
   const [aboutOpen, setAboutOpen] = useState(false)
   const dragDepth = useRef(0)
-  const collapsedRef = useRef(sidebarCollapsed)
-  collapsedRef.current = sidebarCollapsed
-
-  const selectPanel = (next: SidebarPanel): void => {
-    if (!collapsedRef.current && tree.panel === next) {
-      collapsedRef.current = true
-      setSidebarCollapsed(true)
-      persist(SIDEBAR_COLLAPSED_KEY, true)
-      return
-    }
-    if (collapsedRef.current) {
-      collapsedRef.current = false
-      setSidebarCollapsed(false)
-      persist(SIDEBAR_COLLAPSED_KEY, false)
-    }
-    tree.setPanel(next)
-    if (next === 'scm') tree.requestScmFocus()
-  }
 
   const builtinRef = useRef<BuiltinContext | null>(null)
 
@@ -152,20 +128,26 @@ function AppRoot(): JSX.Element {
     closeFolder: () => void workspace.close(),
     rescan: () => void workspace.rescan(),
     toggleSidebar: () => {
-      const next = !collapsedRef.current
-      collapsedRef.current = next
-      setSidebarCollapsed(next)
-      persist(SIDEBAR_COLLAPSED_KEY, next)
+      const collapsed = allColumns(layout.layout).some((column) => !column.collapsed)
+      layout.setAllPanelsCollapsed(collapsed)
     },
     showExplorer: () => {
-      tree.setPanel('tree')
+      layout.setPanelCollapsed('explorer', false)
       tree.setView('explorer')
     },
     showRepos: () => {
-      tree.setPanel('tree')
+      layout.setPanelCollapsed('explorer', false)
       tree.setView('repos')
     },
-    showScm: () => selectPanel('scm'),
+    showScm: () => {
+      const column = findColumn(layout.layout, 'scm')
+      if (column !== null && column.collapsed) {
+        layout.setPanelCollapsed('scm', false)
+        tree.requestScmFocus()
+      } else if (column !== null) {
+        layout.togglePanel('scm')
+      }
+    },
     goToRepo: () => tree.openQuickPick(),
     selectAllRepos: () => tree.setScmDeselected([]),
     selectNoneRepos: () =>
@@ -330,32 +312,6 @@ function AppRoot(): JSX.Element {
     }
   }, [])
 
-  useEffect(() => {
-    let live = true
-    void (async () => {
-      try {
-        const [width, collapsed] = await Promise.all([
-          api.invoke('ui-state:get', { key: SIDEBAR_WIDTH_KEY }),
-          api.invoke('ui-state:get', { key: SIDEBAR_COLLAPSED_KEY })
-        ])
-        if (!live) return
-        if (typeof width.value === 'number' && Number.isFinite(width.value)) {
-          setSidebarWidth(clampWidth(width.value))
-        }
-        if (typeof collapsed.value === 'boolean') setSidebarCollapsed(collapsed.value)
-      } catch {
-        // First launch: defaults apply.
-      }
-    })()
-    return () => {
-      live = false
-    }
-  }, [])
-
-  const onResizeCommit = useCallback((width: number) => {
-    persist(SIDEBAR_WIDTH_KEY, width)
-  }, [])
-
   const onDragEnter = (event: DragEvent<HTMLDivElement>): void => {
     if (!event.dataTransfer.types.includes('Files')) return
     dragDepth.current += 1
@@ -397,13 +353,7 @@ function AppRoot(): JSX.Element {
         <WelcomeView />
       ) : (
         <>
-          <AppShell
-            sidebarCollapsed={sidebarCollapsed}
-            sidebarWidth={sidebarWidth}
-            onSelectPanel={selectPanel}
-            onResizeSidebar={setSidebarWidth}
-            onResizeCommit={onResizeCommit}
-          />
+          <AppShell />
           <TerminalPanel />
           <OutputPanel />
         </>

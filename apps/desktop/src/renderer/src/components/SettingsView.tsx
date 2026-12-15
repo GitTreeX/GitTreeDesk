@@ -27,6 +27,7 @@ const LABEL_KEYS: Record<string, string> = {
   'appearance.graphDensity': 'settings.items.graphDensity',
   'appearance.graphCurve': 'settings.items.graphCurve',
   'appearance.accent': 'settings.items.accent',
+  'appearance.tabLayout': 'settings.items.tabLayout',
   locale: 'settings.items.locale',
   'editor.fontSize': 'settings.items.editorFontSize',
   'editor.fontFamily': 'settings.items.editorFontFamily',
@@ -54,6 +55,7 @@ const LABEL_KEYS: Record<string, string> = {
 
 const HINT_KEYS: Record<string, string> = {
   'appearance.theme': 'settings.hints.theme',
+  'appearance.tabLayout': 'settings.hints.tabLayout',
   'editor.fontFamily': 'settings.hints.editorFontFamily',
   'editor.insertSpaces': 'settings.hints.editorInsertSpaces',
   'editor.command': 'settings.hints.editorCommand',
@@ -73,6 +75,7 @@ const OPTION_GROUP: Record<string, string> = {
   theme: 'theme',
   density: 'density',
   accent: 'accent',
+  tabLayout: 'tabLayout',
   locale: 'locale',
   defaultPullStrategy: 'pullStrategy',
   untrackedStrategy: 'untrackedStrategy',

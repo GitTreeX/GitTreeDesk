@@ -98,7 +98,7 @@ export function ExplorerView(): JSX.Element {
   const rowsRef = useRef<readonly ExplorerRow[]>([])
   const cursorRef = useRef<string | null>(null)
   cursorRef.current = cursorPath
-  const pendingScrollRef = useRef<string | null>(null)
+  const pendingScrollRef = useRef<{ path: string; focus: boolean } | null>(null)
 
   const collator = useMemo(() => new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' }), [])
 
@@ -173,12 +173,12 @@ export function ExplorerView(): JSX.Element {
     void load(root, false)
   }, [root, load])
 
-  // Watch the root plus every expanded folder; release everything on unmount.
+  // Watch every expanded folder; the workspace root watch lives in TreeUiProvider.
   const watchedRef = useRef(new Set<string>())
   useEffect(() => {
     if (root === '') return
     const watched = watchedRef.current
-    const desired = new Set([root, ...expanded])
+    const desired = new Set(expanded)
     for (const dir of desired) {
       if (watched.has(dir)) continue
       watched.add(dir)
@@ -272,31 +272,37 @@ export function ExplorerView(): JSX.Element {
     [editor]
   )
 
-  // Reveal requests from editor tabs: load and expand the ancestors, then scroll to the row.
+  // Reveal requests from editor tabs or Source Control: load and expand the ancestors,
+  // then scroll to the row; only explicit reveals move keyboard focus into the tree.
   const pendingReveal = tree.pendingExplorerReveal
   useEffect(() => {
     if (pendingReveal === null) return
     tree.consumeExplorerReveal()
-    if (root === '' || !pendingReveal.startsWith(`${root}/`)) return
+    const target = pendingReveal.path
+    if (root === '' || !target.startsWith(`${root}/`)) return
     void (async () => {
-      const dirs = ancestorsWithin(root, pendingReveal)
+      const dirs = ancestorsWithin(root, target)
       for (const dir of dirs) {
         if (!childrenRef.current.has(dir)) await load(dir, true)
       }
       setExpanded((current) => new Set([...current, ...dirs]))
-      setCursorPath(pendingReveal)
+      setCursorPath(target)
       pendingScrollRef.current = pendingReveal
     })()
   }, [pendingReveal, root, load, tree])
 
   useEffect(() => {
-    const target = pendingScrollRef.current
-    if (target === null) return
-    const index = rows.findIndex((row) => row.path === target)
+    const request = pendingScrollRef.current
+    if (request === null) return
+    const index = rows.findIndex((row) => row.path === request.path)
     if (index < 0) return
     pendingScrollRef.current = null
-    scrollRef.current?.focus()
-    virtualizer.scrollToIndex(index, { align: 'center' })
+    if (request.focus) {
+      scrollRef.current?.focus()
+      virtualizer.scrollToIndex(index, { align: 'center' })
+    } else {
+      virtualizer.scrollToIndex(index, { align: 'auto' })
+    }
   }, [rows, virtualizer])
 
   const openInEditor = useCallback((path: string): void => {
@@ -510,8 +516,16 @@ export function ExplorerView(): JSX.Element {
     }
   }, [tree.explorerActions, actions])
 
+  const selectPath = useCallback(
+    (path: string): void => {
+      setCursorPath(path)
+      tree.requestScmReveal(absolutePathFor(path))
+    },
+    [tree, absolutePathFor]
+  )
+
   const focusRow = (path: string, index: number): void => {
-    setCursorPath(path)
+    selectPath(path)
     scrollRef.current?.focus()
     virtualizer.scrollToIndex(index, { align: 'auto' })
   }
@@ -725,13 +739,13 @@ export function ExplorerView(): JSX.Element {
                   paddingLeft: 6 + row.depth * 14
                 }}
                 onClick={() => {
-                  setCursorPath(row.path)
+                  selectPath(row.path)
                   if (!row.expandable) openFile(row.path, true)
                 }}
                 onDoubleClick={() => (row.expandable ? toggleExpand(row) : openFile(row.path, false))}
                 onContextMenu={(event: MouseEvent<HTMLDivElement>) => {
                   event.preventDefault()
-                  setCursorPath(row.path)
+                  selectPath(row.path)
                   setMenu({ x: event.clientX, y: event.clientY, row })
                 }}
               >
