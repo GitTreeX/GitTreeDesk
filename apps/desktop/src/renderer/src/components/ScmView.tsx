@@ -33,6 +33,7 @@ import {
   SCM_GROUPS,
   unstagePathspecs,
   UNTRACKED_PAGE,
+  type ScmGroupBlock,
   type ScmRepoSection,
   type ScmRow
 } from '../tree/scm-model'
@@ -270,6 +271,24 @@ export function ScmView(): JSX.Element {
       collectBatches(picked, (row) => unstagePathspecs([row])),
       'git:unstage'
     )
+  }, [])
+
+  const runStageGroup = useCallback(
+    (section: ScmRepoSection, block: ScmGroupBlock, untracked: readonly string[] | undefined): void => {
+      const paths =
+        block.group === 'untracked' && untracked !== undefined
+          ? [...untracked]
+          : stagePathspecs(block.rows)
+      if (paths.length === 0) return
+      void invokeBatches([{ record: section.record, paths: new Set(paths) }], 'git:stage')
+    },
+    []
+  )
+
+  const runUnstageGroup = useCallback((section: ScmRepoSection, block: ScmGroupBlock): void => {
+    const paths = unstagePathspecs(block.rows)
+    if (paths.length === 0) return
+    void invokeBatches([{ record: section.record, paths: new Set(paths) }], 'git:unstage')
   }, [])
 
   const runDiscard = useCallback((picked: readonly FlatItem[]): void => {
@@ -855,19 +874,37 @@ export function ScmView(): JSX.Element {
                   const groupCollapsed = collapsed.has(groupKey)
                   return (
                     <div key={block.group}>
-                      <button
-                        type="button"
-                        tabIndex={-1}
-                        aria-expanded={!groupCollapsed}
-                        className="flex h-6 w-full items-center gap-1 px-1 text-xs text-muted hover:text-ink"
-                        onClick={() => toggleCollapsed(groupKey)}
-                      >
-                        <ChevronRightIcon
-                          className={`size-3 shrink-0 ${groupCollapsed ? '' : 'rotate-90'}`}
-                        />
-                        <span className="truncate">{t(`scm.groups.${block.group}`)}</span>
-                        <span className="shrink-0">{block.rows.length + block.hidden}</span>
-                      </button>
+                      <div className="flex h-6 items-center px-1 text-xs text-muted hover:text-ink">
+                        <button
+                          type="button"
+                          tabIndex={-1}
+                          aria-expanded={!groupCollapsed}
+                          className="flex min-w-0 flex-1 items-center gap-1 text-left"
+                          onClick={() => toggleCollapsed(groupKey)}
+                        >
+                          <ChevronRightIcon
+                            className={`size-3 shrink-0 ${groupCollapsed ? '' : 'rotate-90'}`}
+                          />
+                          <span className="truncate">{t(`scm.groups.${block.group}`)}</span>
+                          <span className="shrink-0">{block.rows.length + block.hidden}</span>
+                        </button>
+                        {/* Batch action: move every staged file in this group out of the index. */}
+                        {block.group === 'staged' && (
+                          <RowButton
+                            label={t('scm.unstageGroup')}
+                            onClick={() => runUnstageGroup(section, block)}
+                            icon={<MinusIcon className="size-3.5" />}
+                          />
+                        )}
+                        {/* Batch action: move every unstaged or untracked file in this group into the index. */}
+                        {(block.group === 'unstaged' || block.group === 'untracked') && (
+                          <RowButton
+                            label={t('scm.stageGroup')}
+                            onClick={() => runStageGroup(section, block, status?.untracked)}
+                            icon={<PlusIcon className="size-3.5" />}
+                          />
+                        )}
+                      </div>
                       {!groupCollapsed && block.rows.map((row) => renderRow(section, row))}
                       {!groupCollapsed && block.hidden > 0 && (
                         <button

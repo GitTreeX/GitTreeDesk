@@ -288,6 +288,8 @@ const en = {
     ignored: 'Added {{pattern}} to .gitignore',
     stageAll: 'Stage All Changes',
     unstageAll: 'Unstage All Changes',
+    stageGroup: 'Stage all in group',
+    unstageGroup: 'Unstage all in group',
     collapseAll: 'Collapse All',
     expandAll: 'Expand All',
     options: 'Display options',
