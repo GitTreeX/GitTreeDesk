@@ -271,7 +271,9 @@ function TabStrip({
             }}
           >
             {dirty && <span className="size-1.5 shrink-0 rounded-full bg-accent" />}
-            <span className={`min-w-0 truncate ${preview ? 'italic' : ''}`}>{label}</span>
+            <span className={`min-w-0 truncate ${vertical ? 'flex-1' : ''} ${preview ? 'italic' : ''}`}>
+              {label}
+            </span>
             <button
               type="button"
               tabIndex={-1}
