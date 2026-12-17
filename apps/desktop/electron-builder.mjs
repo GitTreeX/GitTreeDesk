@@ -4,6 +4,29 @@ import { readFileSync } from 'node:fs'
 // metadata at packaging time (installers, artifact names, "About this app").
 const { version } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'))
 
+// pnpm installs every platform's prebuilt native binaries and the packages ship
+// their C++ sources too; only the host's prebuild and runtime files are needed.
+// Targets follow the host architecture (Windows is pinned to x64 below).
+const host = `${process.platform}-${process.arch}`
+const sqlitePrebuilds = ['darwin-arm64', 'darwin-x64', 'linux-arm64', 'linux-x64', 'linuxmusl-arm64', 'linuxmusl-x64', 'win32-arm64', 'win32-x64']
+const nodePtyPrebuilds = ['darwin-arm64', 'darwin-x64', 'linux-arm64', 'linux-x64', 'win32-arm64', 'win32-x64']
+const keptSqlitePrebuilds = new Set(
+  process.platform === 'linux' ? [`linux-${process.arch}`, `linuxmusl-${process.arch}`] : [host]
+)
+const nativeExcludes = [
+  '!**/node_modules/better-sqlite3/{deps,src}/**',
+  '!**/node_modules/node-pty/{deps,src,third_party}/**',
+  '!**/node_modules/node-pty/build/**/obj.target/**',
+  // Linux compiles node-pty into build/Release; the prebuilt platforms keep theirs under prebuilds.
+  ...(process.platform === 'linux' ? [] : ['!**/node_modules/node-pty/build/**']),
+  ...sqlitePrebuilds
+    .filter((name) => !keptSqlitePrebuilds.has(name))
+    .map((name) => `!**/node_modules/better-sqlite3/prebuilds/${name}.node`),
+  ...nodePtyPrebuilds
+    .filter((name) => name !== host)
+    .map((name) => `!**/node_modules/node-pty/prebuilds/${name}/**`)
+]
+
 export default {
   appId: 'com.gitreedesk.app',
   productName: 'GitTreeDesk',
@@ -19,7 +42,7 @@ export default {
     owner: 'GitTreeX',
     repo: 'GitTreeDesk',
   },
-  files: ['out/**', 'package.json', '!**/*.map'],
+  files: ['out/**', 'package.json', '!**/*.map', ...nativeExcludes],
   extraMetadata: { version },
   // Native modules are N-API, so they load under Electron without a rebuild.
   // better-sqlite3 and node-pty ship prebuilds for macOS/Windows; on Linux
