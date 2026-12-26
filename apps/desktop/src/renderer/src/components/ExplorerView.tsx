@@ -228,7 +228,10 @@ export function ExplorerView({
   )
 
   const absolutePathFor = useCallback(
-    (path: string): string => (root === '' ? path : `${root}/${path}`),
+    (path: string): string => {
+      if (path.startsWith('/') || /^[A-Za-z]:\//.test(path)) return path
+      return root === '' ? path : `${root}/${path}`
+    },
     [root]
   )
 
