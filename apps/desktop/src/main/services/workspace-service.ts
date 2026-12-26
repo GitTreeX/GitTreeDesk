@@ -47,6 +47,8 @@ import type {
   GitFetchResponse,
   GitFileHistoryRequest,
   GitGraphRequest,
+  GitOutgoingRequest,
+  GitOutgoingResponse,
   GitGraphResponse,
   GitHeadCommitRequest,
   GitHeadCommitResponse,
@@ -218,6 +220,7 @@ import {
   readHeadCommit,
   readHeadRef,
   readHeadSha,
+  readOutgoingCommits,
   readStashDiff,
   readStashEntry,
   readStatus,
@@ -932,6 +935,18 @@ export class WorkspaceService {
       skip: request.skip,
       follow: request.follow
     })
+  }
+
+  /** Local commits not pushed to the current branch's upstream yet. */
+  async gitOutgoing(request: GitOutgoingRequest): Promise<GitOutgoingResponse> {
+    const record = this.#requireCheckout(this.#requireSession(), request.gitDir)
+    try {
+      return await this.#pool.run(() =>
+        readOutgoingCommits({ repoPath: record.path, limit: request.limit })
+      )
+    } catch (error) {
+      throw toGitServiceError(error)
+    }
   }
 
   /** One page of the commit graph with ref labels and upstream marks. */

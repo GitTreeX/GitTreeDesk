@@ -770,6 +770,21 @@ export interface GitGraphResponse {
   total: number | null
 }
 
+/** Local commits of the current branch that have not reached its upstream yet. */
+export interface GitOutgoingRequest {
+  gitDir: string
+  /** How many recent unpushed commits to return; the total count is always exact. */
+  limit?: number
+}
+
+export interface GitOutgoingResponse {
+  /** Upstream ref of the current branch; `null` when the branch has no upstream. */
+  upstream: string | null
+  /** Every unpushed commit counted, even when only the newest `limit` are listed. */
+  total: number
+  commits: CommitInfo[]
+}
+
 /** Recent commits of several repositories folded into one workspace timeline. */
 export interface GitActivityRequest {
   /** Checkout keys to read; an empty list reads nothing. */
@@ -1380,6 +1395,7 @@ export interface InvokeMap {
   'git:stashDrop': { request: GitStashRequest; response: GitStashDropResponse }
   'git:log': { request: GitLogRequest; response: GitLogResponse }
   'git:graph': { request: GitGraphRequest; response: GitGraphResponse }
+  'git:outgoing': { request: GitOutgoingRequest; response: GitOutgoingResponse }
   'git:activity': { request: GitActivityRequest; response: GitActivityResponse }
   'git:commitDetails': { request: GitCommitDetailsRequest; response: GitCommitDetailsResponse }
   'git:editCommit': { request: GitEditCommitRequest; response: GitEditCommitResponse }
@@ -1550,6 +1566,7 @@ export const INVOKE_CHANNELS = [
   'git:stashDrop',
   'git:log',
   'git:graph',
+  'git:outgoing',
   'git:activity',
   'git:commitDetails',
   'git:editCommit',

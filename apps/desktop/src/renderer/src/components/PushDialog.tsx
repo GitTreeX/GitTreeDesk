@@ -54,9 +54,29 @@ export function PushDialog({
       >
         <h2 className="text-sm font-semibold text-ink">{t('sync.pushTitle')}</h2>
         <p className="mt-1 font-mono text-xs text-muted">{branch}</p>
-        <p className="mt-3 text-xs font-semibold tracking-wide text-muted uppercase">
-          {t('sync.pushRemotes')}
-        </p>
+        <div className="mt-3 flex items-center justify-between gap-2">
+          <p className="text-xs font-semibold tracking-wide text-muted uppercase">
+            {t('sync.pushRemotes')}
+          </p>
+          {remotes.length > 1 && (
+            <span className="flex items-center gap-2 text-xs">
+              <button
+                type="button"
+                className="rounded px-1 text-muted hover:bg-ink/5 hover:text-ink"
+                onClick={() => setSelected([...remotes])}
+              >
+                {t('sync.selectAllRemotes')}
+              </button>
+              <button
+                type="button"
+                className="rounded px-1 text-muted hover:bg-ink/5 hover:text-ink"
+                onClick={() => setSelected([])}
+              >
+                {t('sync.selectNoRemotes')}
+              </button>
+            </span>
+          )}
+        </div>
         <div className="mt-1.5 flex flex-col gap-1">
           {remotes.map((remote) => (
             <label key={remote} className="flex items-center gap-2 rounded px-1 py-0.5 text-xs text-ink">

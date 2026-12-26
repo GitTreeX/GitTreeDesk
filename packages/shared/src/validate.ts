@@ -270,6 +270,10 @@ export const invokeSchemas = {
     skip: z.number().int().min(0).max(1_000_000).optional(),
     countTotal: z.boolean().optional()
   }),
+  'git:outgoing': z.object({
+    gitDir: pathString,
+    limit: z.number().int().min(1).max(200).optional()
+  }),
   'git:activity': z.object({
     gitDirs: z.array(pathString).max(2000),
     since: z.string().max(1000).optional(),

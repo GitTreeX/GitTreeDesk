@@ -13,6 +13,8 @@ import { api } from '../api'
 import { errorText } from '../lib/reporting'
 import { notify } from '../notify'
 
+const ALL_REMOTES = '__all__'
+
 export function CreateTagDialog({
   record,
   initialTarget,
@@ -25,7 +27,8 @@ export function CreateTagDialog({
 }): JSX.Element {
   const { t } = useTranslation()
   const [refs, setRefs] = useState<readonly GitRef[]>([])
-  const [defaultRemote, setDefaultRemote] = useState<string | null>(null)
+  const [remotes, setRemotes] = useState<readonly string[]>([])
+  const [pushRemote, setPushRemote] = useState('')
   const [name, setName] = useState('')
   const [target, setTarget] = useState(initialTarget ?? 'HEAD')
   const [message, setMessage] = useState('')
@@ -48,7 +51,9 @@ export function CreateTagDialog({
       ([refsResult, remotesResult]) => {
         if (!live) return
         setRefs(refsResult.refs)
-        setDefaultRemote(remotesResult.defaultRemote)
+        const names = remotesResult.remotes.map((remote) => remote.name)
+        setRemotes(names)
+        setPushRemote(remotesResult.defaultRemote ?? names[0] ?? '')
       },
       () => undefined
     )
@@ -68,18 +73,39 @@ export function CreateTagDialog({
       const tagName = name.trim()
       const note = message.trim()
       try {
-        const result = await api.invoke('git:tagCreate', {
+        const targets = !push
+          ? []
+          : pushRemote === ALL_REMOTES
+            ? [...remotes]
+            : pushRemote !== ''
+              ? [pushRemote]
+              : []
+        await api.invoke('git:tagCreate', {
           gitDir: record.gitDir,
           name: tagName,
           target: targetValue,
-          ...(note.length > 0 ? { message: note } : {}),
-          ...(push && defaultRemote !== null ? { push: true } : {})
+          ...(note.length > 0 ? { message: note } : {})
         })
+        const done: string[] = []
+        const failed: string[] = []
+        for (const remote of targets) {
+          try {
+            await api.invoke('git:tagPush', { gitDir: record.gitDir, name: tagName, remote })
+            done.push(remote)
+          } catch {
+            failed.push(remote)
+          }
+        }
+        if (failed.length > 0) {
+          throw new Error(t('tags.pushFailedSome', { name: tagName, remotes: failed.join(', ') }))
+        }
         notify({
           message:
-            result.remote === null
+            done.length === 0
               ? t('tags.created', { name: tagName })
-              : t('tags.createdAndPushed', { name: tagName, remote: result.remote })
+              : done.length === 1
+                ? t('tags.createdAndPushed', { name: tagName, remote: done[0] ?? '' })
+                : t('tags.createdAndPushedMany', { name: tagName, count: done.length })
         })
         onClose()
       } catch (failure) {
@@ -154,16 +180,37 @@ export function CreateTagDialog({
         />
         <p className="mt-1 text-xs text-muted">{t('tags.messageHint')}</p>
 
-        {defaultRemote !== null && (
-          <label className="mt-2 flex items-center gap-2 text-xs text-ink">
-            <input
-              type="checkbox"
-              checked={push}
-              className="accent-accent"
-              onChange={() => setPush((current) => !current)}
-            />
-            {t('tags.pushAfter', { remote: defaultRemote })}
-          </label>
+        {remotes.length > 0 && (
+          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+            <label className="flex items-center gap-2 text-xs text-ink">
+              <input
+                type="checkbox"
+                checked={push}
+                className="accent-accent"
+                onChange={() => setPush((current) => !current)}
+              />
+              {t('tags.pushAfter')}
+            </label>
+            {push && remotes.length > 1 && (
+              <label className="flex items-center gap-1.5 text-xs text-muted">
+                {t('tags.pushTargetLabel')}
+                <select
+                  value={pushRemote}
+                  className="rounded border border-line bg-canvas px-1 py-0.5 text-xs text-ink"
+                  onChange={(event) => setPushRemote(event.target.value)}
+                >
+                  {remotes.map((remote) => (
+                    <option key={remote} value={remote}>
+                      {remote}
+                    </option>
+                  ))}
+                  <option value={ALL_REMOTES}>
+                    {t('tags.allRemotesOption', { count: remotes.length })}
+                  </option>
+                </select>
+              </label>
+            )}
+          </div>
         )}
 
         {error !== null && <p className="mt-1 text-xs break-words text-danger">{error}</p>}

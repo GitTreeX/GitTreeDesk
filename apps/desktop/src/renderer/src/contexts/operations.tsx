@@ -925,6 +925,26 @@ export function OperationsProvider({ children }: { children: ReactNode }): JSX.E
     [t]
   )
 
+  const pushToRemotes = useCallback(
+    (
+      record: RepoRecord,
+      branch: string,
+      remotes: readonly string[],
+      options?: { hasUpstream?: boolean }
+    ) => {
+      const targets = [...new Set(remotes.filter((remote) => remote.length > 0))]
+      if (targets.length === 0) return
+      const publish = options?.hasUpstream === false
+      void runPush(record, branch, {
+        remotes: targets,
+        upstreamRemote: publish ? (targets[0] ?? null) : null,
+        forceWithLease: false,
+        publish
+      })
+    },
+    [runPush]
+  )
+
   const value = useMemo<OperationsValue>(
     () => ({
       openBranches,
@@ -961,6 +981,7 @@ export function OperationsProvider({ children }: { children: ReactNode }): JSX.E
       fetchRepos,
       pullRepos,
       pushBranch,
+      pushToRemotes,
       fetchOptions,
       setFetchOptions,
       output,
@@ -1003,6 +1024,7 @@ export function OperationsProvider({ children }: { children: ReactNode }): JSX.E
       fetchRepos,
       pullRepos,
       pushBranch,
+      pushToRemotes,
       fetchOptions,
       setFetchOptions,
       output,

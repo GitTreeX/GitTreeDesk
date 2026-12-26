@@ -188,12 +188,15 @@ export function buildScmModel(options: ScmModelOptions): ScmRepoSection[] {
     // Detached HEAD is pinned like an unfinished operation: checking out a tag or commit
     // usually leaves a clean tree, and the section carries the "Create branch here" banner.
     const pinned = status.operation !== 'none' || status.head.detached
+    // A clean tree can still have local commits waiting to be pushed; keep the section so
+    // they stay reachable from the Source Control view.
+    const hasOutgoing = status.upstream !== null && status.upstream.ahead > 0
     const selected = options.isSelected(key)
 
     if (mode === 'changes') {
       // Pinned sections stay visible regardless of the checkbox scope.
       if (!pinned) {
-        if (total === 0) continue
+        if (total === 0 && !hasOutgoing) continue
         if (options.onlySelected && !selected) continue
       }
     } else if (mode === 'aheadBehind') {
@@ -241,7 +244,7 @@ export function buildScmModel(options: ScmModelOptions): ScmRepoSection[] {
     }
 
     // In the default view a repository whose every visible group is hidden drops out.
-    if (mode === 'changes' && groups.length === 0 && !pinned) continue
+    if (mode === 'changes' && groups.length === 0 && !pinned && !hasOutgoing) continue
     sections.push({ key, record, operation: status.operation, groups, counts })
   }
 

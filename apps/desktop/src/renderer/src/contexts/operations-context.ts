@@ -98,6 +98,13 @@ export interface OperationsValue {
    * a rejected push leads to the force-with-lease flow behind two confirmations.
    */
   pushBranch: (record: RepoRecord, branch: string, options?: { hasUpstream?: boolean }) => void
+  /** Pushes directly to the chosen remotes without the selection dialog; a branch without upstream publishes to the first remote. */
+  pushToRemotes: (
+    record: RepoRecord,
+    branch: string,
+    remotes: readonly string[],
+    options?: { hasUpstream?: boolean }
+  ) => void
   fetchOptions: FetchOptions
   setFetchOptions: (next: FetchOptions) => void
   output: readonly OutputEntry[]

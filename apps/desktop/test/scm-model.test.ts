@@ -324,11 +324,11 @@ describe('buildScmModel quick filters and query', () => {
   ])
   const statusFor = (repo: RepoRecord): RepoStatus | null => statuses.get(repo.name) ?? null
 
-  it('keeps the default changes view limited to dirty and pinned repositories', () => {
+  it('keeps dirty, pinned and unpushed-ahead repositories in the default changes view', () => {
     const model = buildScmModel(
       options({ records: [clean, dirty, ahead, rebasing], statusFor, onlySelected: false })
     )
-    expect(model.map((section) => section.record.name)).toEqual(['dirty', 'rebasing'])
+    expect(model.map((section) => section.record.name)).toEqual(['ahead', 'dirty', 'rebasing'])
   })
 
   it('shows only repositories with upstream ahead or behind commits', () => {

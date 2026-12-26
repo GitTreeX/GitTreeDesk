@@ -15,6 +15,7 @@ import { ConfirmDialog } from './ConfirmDialog'
 import { ContextMenu, type ContextMenuItem } from './ContextMenu'
 import { CreateBranchDialog } from './CreateBranchDialog'
 import { PromptDialog } from './PromptDialog'
+import { RemotePushMenu } from './RemotePushMenu'
 import { SearchIcon, UploadIcon, XIcon } from './icons'
 
 export function BranchPicker({
@@ -564,18 +565,22 @@ export function BranchPicker({
         </button>
         <span className="hidden shrink-0 items-center gap-0.5 group-hover:flex group-focus-within:flex">
           {!isRemote && (
-            <button
-              type="button"
-              title={ref.upstream === null ? t('branches.publish') : t('branches.push')}
-              aria-label={ref.upstream === null ? t('branches.publish') : t('branches.push')}
-              className="rounded p-0.5 text-muted hover:bg-ink/10 hover:text-ink"
-              onClick={(event) => {
-                event.stopPropagation()
+            <RemotePushMenu
+              gitDir={record.gitDir}
+              mainContent={<UploadIcon className="size-3.5" />}
+              mainTitle={ref.upstream === null ? t('branches.publish') : t('branches.push')}
+              wrapperClassName="shrink-0"
+              mainClassName="rounded-l p-0.5 text-muted hover:bg-ink/10 hover:text-ink"
+              caretClassName="rounded-r px-0.5 text-muted hover:bg-ink/10 hover:text-ink"
+              onMain={() =>
                 operations.pushBranch(record, ref.name, { hasUpstream: ref.upstream !== null })
-              }}
-            >
-              <UploadIcon className="size-3.5" />
-            </button>
+              }
+              onPush={(remotes) =>
+                operations.pushToRemotes(record, ref.name, remotes, {
+                  hasUpstream: ref.upstream !== null
+                })
+              }
+            />
           )}
           <button
             type="button"

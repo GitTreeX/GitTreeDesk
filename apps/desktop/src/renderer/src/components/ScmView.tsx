@@ -9,7 +9,7 @@ import {
   type MouseEvent
 } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { ConflictSide, RepoRecord, RepoStatus } from '@gitreedesk/shared'
+import type { CommitInfo, ConflictSide, RepoRecord, RepoStatus } from '@gitreedesk/shared'
 import { isRepoArchived } from '@gitreedesk/shared'
 import { api } from '../api'
 import { isEditableTarget } from '../commands/keybinding'
@@ -46,6 +46,7 @@ import { ConfirmDialog } from './ConfirmDialog'
 import { ContextMenu, type ContextMenuItem } from './ContextMenu'
 import { HighlightText } from './HighlightText'
 import { OperationBanner } from './OperationBanner'
+import { RemotePushMenu } from './RemotePushMenu'
 import { branchLabel } from './RepoBadges'
 import {
   ArchiveIcon,
@@ -58,6 +59,7 @@ import {
   PlusIcon,
   SearchIcon,
   UndoIcon,
+  UploadIcon,
   XIcon
 } from './icons'
 import {
@@ -129,6 +131,18 @@ function collectBatches(
   return [...batches.values()]
 }
 
+interface OutgoingCommitsState {
+  signature: string
+  upstream: string
+  total: number
+  commits: CommitInfo[]
+}
+
+function outgoingSignature(status: RepoStatus | null): string | null {
+  if (status === null || status.upstream === null || status.upstream.ahead <= 0) return null
+  return `${status.head.sha ?? ''}|${status.upstream.ref}|${String(status.upstream.ahead)}`
+}
+
 async function invokeBatches(
   batches: readonly RepoBatch[],
   channel: 'git:stage' | 'git:unstage' | 'git:discard'
@@ -166,6 +180,10 @@ export function ScmView(): JSX.Element {
   const [repoScrollTarget, setRepoScrollTarget] = useState<string | null>(null)
   const [quickFilter, setQuickFilter] = useState<ScmQuickFilter>('changes')
   const [query, setQuery] = useState('')
+  const [outgoingByRepo, setOutgoingByRepo] = useState<
+    ReadonlyMap<string, OutgoingCommitsState>
+  >(new Map())
+  const outgoingRequested = useRef(new Set<string>())
   const anchorRef = useRef<string | null>(null)
   const listRef = useRef<HTMLDivElement | null>(null)
   const rowRefs = useRef(new Map<string, HTMLDivElement>())
@@ -213,6 +231,43 @@ export function ScmView(): JSX.Element {
       query
     ]
   )
+
+  const outgoingTargets = useMemo(() => {
+    const targets: Array<{ key: string; gitDir: string; signature: string }> = []
+    for (const section of sections) {
+      const signature = outgoingSignature(statusFor(section.record))
+      if (signature !== null) {
+        targets.push({ key: section.key, gitDir: section.record.gitDir, signature })
+      }
+    }
+    return targets
+  }, [sections, statusFor])
+
+  // Load the unpushed commit list whenever a repository reports commits ahead of its
+  // upstream. Cached per HEAD + upstream signature so status bumps do not refetch.
+  useEffect(() => {
+    for (const target of outgoingTargets) {
+      if (outgoingRequested.current.has(target.signature)) continue
+      outgoingRequested.current.add(target.signature)
+      void api
+        .invoke('git:outgoing', { gitDir: target.gitDir, limit: 20 })
+        .then((result) => {
+          setOutgoingByRepo((current) => {
+            const next = new Map(current)
+            next.set(target.key, {
+              signature: target.signature,
+              upstream: result.upstream ?? '',
+              total: result.total,
+              commits: result.commits
+            })
+            return next
+          })
+        })
+        .catch(() => {
+          outgoingRequested.current.delete(target.signature)
+        })
+    }
+  }, [outgoingTargets])
 
   const hiddenGroups = useMemo(
     () => SCM_GROUPS.filter((group) => !tree.scmGroups[group]),
@@ -952,6 +1007,16 @@ export function ScmView(): JSX.Element {
           const repoCollapsed = collapsed.has(repoCollapseKey(section.key))
           const status = statusFor(section.record)
           const branch = branchLabel(section.record, status)
+          const currentBranch = status?.head.ref ?? ''
+          const outgoingState = outgoingByRepo.get(section.key)
+          const outgoing =
+            outgoingState !== undefined && outgoingState.signature === outgoingSignature(status)
+              ? outgoingState
+              : undefined
+          const awaitingOutgoing =
+            status !== null && status.upstream !== null && status.upstream.ahead > 0 && outgoing === undefined
+          const outgoingCollapseKey = `outgoing:${section.key}`
+          const outgoingCollapsed = collapsed.has(outgoingCollapseKey)
           const stageableRows =
             section.counts.unstaged + section.counts.untracked + section.counts.conflicts
           const totalChanges =
@@ -1106,6 +1171,83 @@ export function ScmView(): JSX.Element {
 
               {!repoCollapsed && (
                 <CommitBox record={section.record} status={status} trusted={trusted} />
+              )}
+
+              {!repoCollapsed && (outgoing !== undefined || awaitingOutgoing) && currentBranch !== '' && (
+                <div className="ml-1.5 border-l-2 border-accent/30">
+                  <div className="flex h-6 items-center gap-1 pr-1 pl-2 text-[11px] font-semibold text-muted hover:text-ink">
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      title={t('scm.toggleGroup')}
+                      aria-expanded={!outgoingCollapsed}
+                      className="flex min-w-0 flex-1 items-center gap-1 text-left"
+                      onClick={() => toggleCollapsed(outgoingCollapseKey)}
+                    >
+                      <ChevronRightIcon
+                        className={`size-3 shrink-0 ${outgoingCollapsed ? '' : 'rotate-90'}`}
+                      />
+                      <UploadIcon className="size-3 shrink-0" />
+                      <span className="truncate">{t('sync.outgoingTitle')}</span>
+                      {outgoing !== undefined && (
+                        <span className="shrink-0 font-normal tabular-nums">{outgoing.total}</span>
+                      )}
+                    </button>
+                    {outgoing !== undefined && (
+                      <RemotePushMenu
+                        gitDir={section.record.gitDir}
+                        mainContent={t('sync.pushAction')}
+                        mainTitle={t('sync.outgoingTitle')}
+                        wrapperClassName="shrink-0"
+                        mainClassName="rounded-l border border-line px-1.5 py-0.5 text-[11px] font-normal text-ink hover:bg-ink/5"
+                        caretClassName="rounded-r border border-l-0 border-line px-0.5 py-0.5 text-muted hover:bg-ink/5 hover:text-ink"
+                        onMain={() =>
+                          operations.pushBranch(section.record, currentBranch, { hasUpstream: true })
+                        }
+                        onPush={(remotes) =>
+                          operations.pushToRemotes(section.record, currentBranch, remotes, {
+                            hasUpstream: true
+                          })
+                        }
+                      />
+                    )}
+                  </div>
+                  {!outgoingCollapsed && awaitingOutgoing && (
+                    <p className="py-1 pl-5 text-xs text-muted">{t('sync.outgoingLoading')}</p>
+                  )}
+                  {!outgoingCollapsed && outgoing !== undefined && (
+                    <>
+                      {outgoing.commits.map((commit) => (
+                        <div
+                          key={commit.sha}
+                          role="treeitem"
+                          title={t('sync.outgoingPushHint', { sha: commit.sha.slice(0, 7) })}
+                          className="flex cursor-pointer items-center gap-1.5 pr-1 text-sm select-none hover:bg-accent/10"
+                          style={{ height: rowHeight, paddingLeft: 20 }}
+                          onClick={() =>
+                            operations.pushBranch(section.record, currentBranch, {
+                              hasUpstream: true
+                            })
+                          }
+                        >
+                          <UploadIcon className="size-3 shrink-0 text-muted" />
+                          <span className="shrink-0 font-mono text-xs text-muted">
+                            {commit.sha.slice(0, 7)}
+                          </span>
+                          <span className="min-w-0 flex-1 truncate text-ink">{commit.subject}</span>
+                          <span className="hidden max-w-[35%] shrink-0 truncate text-xs text-muted sm:inline">
+                            {commit.author.name}
+                          </span>
+                        </div>
+                      ))}
+                      {outgoing.total > outgoing.commits.length && (
+                        <p className="py-1 pr-2 text-xs text-muted" style={{ paddingLeft: 20 }}>
+                          {t('sync.outgoingMore', { count: outgoing.total - outgoing.commits.length })}
+                        </p>
+                      )}
+                    </>
+                  )}
+                </div>
               )}
 
               {!repoCollapsed && (

@@ -9,6 +9,7 @@ import { relativeTime } from '../lib/relative-time'
 import { notify } from '../notify'
 import { ConfirmDialog } from './ConfirmDialog'
 import { CreateTagDialog } from './CreateTagDialog'
+import { RemotePushMenu } from './RemotePushMenu'
 import { TagIcon, TrashIcon, UploadIcon, XIcon } from './icons'
 
 export function TagsDialog({
@@ -23,6 +24,8 @@ export function TagsDialog({
   const operations = useOperations()
 
   const [tags, setTags] = useState<readonly GitRef[] | null>(null)
+  const [remotes, setRemotes] = useState<readonly string[]>([])
+  const [defaultRemote, setDefaultRemote] = useState<string | null>(null)
   const [remoteName, setRemoteName] = useState<string | null>(null)
   const [remoteTags, setRemoteTags] = useState<readonly RemoteTag[]>([])
   const [remoteLoading, setRemoteLoading] = useState(true)
@@ -45,24 +48,37 @@ export function TagsDialog({
     }
   }, [record.gitDir, t])
 
-  const loadRemote = useCallback(async (): Promise<void> => {
-    setRemoteLoading(true)
-    try {
-      const result = await api.invoke('git:remoteTags', { gitDir: record.gitDir })
-      setRemoteName(result.remote)
-      setRemoteTags(result.tags)
-      setRemoteError(null)
-    } catch (failure) {
-      setRemoteError(errorText(failure, t))
-    } finally {
-      setRemoteLoading(false)
-    }
-  }, [record.gitDir, t])
+  const loadRemote = useCallback(
+    async (target?: string): Promise<void> => {
+      setRemoteLoading(true)
+      try {
+        const result = await api.invoke('git:remoteTags', {
+          gitDir: record.gitDir,
+          ...(target !== undefined ? { remote: target } : {})
+        })
+        setRemoteName(result.remote)
+        setRemoteTags(result.tags)
+        setRemoteError(null)
+      } catch (failure) {
+        setRemoteError(errorText(failure, t))
+      } finally {
+        setRemoteLoading(false)
+      }
+    },
+    [record.gitDir, t]
+  )
 
   useEffect(() => {
     void loadLocal()
+    void api.invoke('git:remotes', { gitDir: record.gitDir }).then(
+      (result) => {
+        setRemotes(result.remotes.map((remote) => remote.name))
+        setDefaultRemote(result.defaultRemote)
+      },
+      () => undefined
+    )
     void loadRemote()
-  }, [loadLocal, loadRemote])
+  }, [loadLocal, loadRemote, record.gitDir])
 
   const run = useCallback(
     async (label: string, task: () => Promise<void>): Promise<void> => {
@@ -105,23 +121,76 @@ export function TagsDialog({
   )
 
   const pushTag = useCallback(
-    (name: string): void => {
+    (name: string, targets: readonly string[]): void => {
+      const list = [...targets]
+      if (list.length === 0) return
       void run('push', async () => {
-        const result = await api.invoke('git:tagPush', { gitDir: record.gitDir, name })
-        notify({ message: t('tags.pushed', { name, remote: result.remote }) })
-        await loadRemote()
+        const done: string[] = []
+        const failed: string[] = []
+        for (const remote of list) {
+          try {
+            await api.invoke('git:tagPush', { gitDir: record.gitDir, name, remote })
+            done.push(remote)
+          } catch {
+            failed.push(remote)
+          }
+        }
+        const first = done[0]
+        if (failed.length > 0 && done.length === 0) {
+          throw new Error(t('tags.pushFailedSome', { name, remotes: failed.join(', ') }))
+        }
+        if (failed.length > 0) {
+          notify({
+            message: t('tags.pushFailedSome', { name, remotes: failed.join(', ') }),
+            tone: 'error'
+          })
+        }
+        if (done.length === 1 && first !== undefined) {
+          notify({ message: t('tags.pushed', { name, remote: first }) })
+        } else if (done.length > 1) {
+          notify({ message: t('tags.pushedMany', { name, count: done.length }) })
+        }
+        await loadRemote(first)
       })
     },
     [loadRemote, record.gitDir, run, t]
   )
 
-  const pushAll = useCallback((): void => {
-    void run('pushAll', async () => {
-      const result = await api.invoke('git:tagPushAll', { gitDir: record.gitDir })
-      notify({ message: t('tags.pushedAll', { remote: result.remote }) })
-      await loadRemote()
-    })
-  }, [loadRemote, record.gitDir, run, t])
+  const pushAll = useCallback(
+    (targets: readonly string[]): void => {
+      const list = [...targets]
+      if (list.length === 0) return
+      void run('pushAll', async () => {
+        const done: string[] = []
+        const failed: string[] = []
+        for (const remote of list) {
+          try {
+            await api.invoke('git:tagPushAll', { gitDir: record.gitDir, remote })
+            done.push(remote)
+          } catch {
+            failed.push(remote)
+          }
+        }
+        const first = done[0]
+        if (failed.length > 0 && done.length === 0) {
+          throw new Error(t('tags.pushAllFailedSome', { remotes: failed.join(', ') }))
+        }
+        if (failed.length > 0) {
+          notify({
+            message: t('tags.pushAllFailedSome', { remotes: failed.join(', ') }),
+            tone: 'error'
+          })
+        }
+        if (done.length === 1 && first !== undefined) {
+          notify({ message: t('tags.pushedAll', { remote: first }) })
+        } else if (done.length > 1) {
+          notify({ message: t('tags.pushedAllMany', { count: done.length }) })
+        }
+        await loadRemote(first)
+      })
+    },
+    [loadRemote, record.gitDir, run, t]
+  )
 
   const fetchTags = useCallback((): void => {
     void run('fetch', async () => {
@@ -175,18 +244,49 @@ export function TagsDialog({
   )
 
   const deleteOnRemote = useCallback(
-    (tag: RemoteTag): void => {
+    (tag: RemoteTag, targets?: readonly string[]): void => {
+      const list = targets !== undefined ? [...targets] : remoteName !== null ? [remoteName] : []
       setRemoteDeleteAsk(null)
+      if (list.length === 0) return
       void run('deleteRemote', async () => {
-        const result = await api.invoke('git:tagDeleteRemote', {
-          gitDir: record.gitDir,
-          name: tag.name
-        })
-        notify({ message: t('tags.removedOnRemote', { name: tag.name, remote: result.remote }) })
-        await loadRemote()
+        const done: string[] = []
+        const failed: string[] = []
+        for (const remote of list) {
+          try {
+            await api.invoke('git:tagDeleteRemote', {
+              gitDir: record.gitDir,
+              name: tag.name,
+              remote
+            })
+            done.push(remote)
+          } catch {
+            failed.push(remote)
+          }
+        }
+        const first = done[0]
+        if (failed.length > 0 && done.length === 0) {
+          throw new Error(
+            t('tags.remoteDeleteFailedSome', { name: tag.name, remotes: failed.join(', ') })
+          )
+        }
+        if (failed.length > 0) {
+          notify({
+            message: t('tags.remoteDeleteFailedSome', {
+              name: tag.name,
+              remotes: failed.join(', ')
+            }),
+            tone: 'error'
+          })
+        }
+        if (done.length === 1 && first !== undefined) {
+          notify({ message: t('tags.removedOnRemote', { name: tag.name, remote: first }) })
+        } else if (done.length > 1) {
+          notify({ message: t('tags.removedOnRemoteMany', { name: tag.name, count: done.length }) })
+        }
+        await loadRemote(done.find((remote) => remote === remoteName))
       })
     },
-    [loadRemote, record.gitDir, run, t]
+    [loadRemote, record.gitDir, remoteName, run, t]
   )
 
   const remoteHasTag = (name: string): boolean => remoteTags.some((tag) => tag.name === name)
@@ -264,18 +364,16 @@ export function TagsDialog({
               </button>
               <span className="hidden shrink-0 items-center gap-0.5 group-hover:flex group-focus-within:flex">
                 {remoteName !== null && (
-                  <button
-                    type="button"
-                    title={t('tags.push', { remote: remoteName })}
-                    aria-label={t('tags.push', { remote: remoteName })}
-                    className="rounded p-0.5 text-muted hover:bg-ink/10 hover:text-ink"
-                    onClick={(event) => {
-                      event.stopPropagation()
-                      pushTag(tag.name)
-                    }}
-                  >
-                    <UploadIcon className="size-3.5" />
-                  </button>
+                  <RemotePushMenu
+                    gitDir={record.gitDir}
+                    mainContent={<UploadIcon className="size-3.5" />}
+                    mainTitle={t('tags.push', { remote: defaultRemote ?? remoteName })}
+                    wrapperClassName="shrink-0"
+                    mainClassName="rounded-l p-0.5 text-muted hover:bg-ink/10 hover:text-ink"
+                    caretClassName="rounded-r px-0.5 text-muted hover:bg-ink/10 hover:text-ink"
+                    onMain={() => pushTag(tag.name, [defaultRemote ?? remoteName])}
+                    onPush={(targets) => pushTag(tag.name, targets)}
+                  />
                 )}
                 <button
                   type="button"
@@ -310,13 +408,31 @@ export function TagsDialog({
                 >
                   {t('tags.fetchTags')}
                 </button>
-                <button
-                  type="button"
-                  className="shrink-0 rounded px-1.5 py-0.5 text-xs text-muted hover:bg-ink/5 hover:text-ink"
-                  onClick={pushAll}
-                >
-                  {t('tags.pushAll')}
-                </button>
+                {remotes.length > 1 && remoteName !== null && (
+                  <select
+                    value={remoteName}
+                    title={t('tags.remoteSection', { remote: remoteName })}
+                    aria-label={t('sync.choosePushTarget')}
+                    className="shrink-0 rounded border border-line bg-canvas px-1 py-0.5 text-xs text-ink"
+                    onChange={(event) => void loadRemote(event.target.value)}
+                  >
+                    {remotes.map((remote) => (
+                      <option key={remote} value={remote}>
+                        {remote}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <RemotePushMenu
+                  gitDir={record.gitDir}
+                  mainContent={t('tags.pushAll')}
+                  mainTitle={t('tags.pushAll')}
+                  wrapperClassName="shrink-0"
+                  mainClassName="rounded-l px-1.5 py-0.5 text-xs text-muted hover:bg-ink/5 hover:text-ink"
+                  caretClassName="rounded-r px-0.5 py-0.5 text-muted hover:bg-ink/5 hover:text-ink"
+                  onMain={() => pushAll([defaultRemote ?? remoteName])}
+                  onPush={(targets) => pushAll(targets)}
+                />
               </>
             )}
           </div>
