@@ -40,6 +40,32 @@ export function SettingsProvider({
   const [density, setDensityState] = useState<DensityValue>(initial.density)
   const [accent, setAccentState] = useState<AccentValue>(initial.accent)
 
+  // The `initial` prop is captured once at bootstrap. During dev hot reloads React can remount
+// this provider with that stale prop, which would roll the UI back to the startup theme
+// (often "system" / light) even though the user has since saved another theme. Re-read the
+// persisted effective values on every mount so a remount restores the current settings.
+  useEffect(() => {
+    let live = true
+    void Promise.all([
+      api.invoke('settings:getEffective', { keyPath: THEME_KEY }),
+      api.invoke('settings:getEffective', { keyPath: LOCALE_KEY }),
+      api.invoke('settings:getEffective', { keyPath: DENSITY_KEY }),
+      api.invoke('settings:getEffective', { keyPath: ACCENT_KEY })
+    ]).then(
+      ([themeValue, localeValue, densityValue, accentValue]) => {
+        if (!live) return
+        setThemeState(normalizeTheme(themeValue.value))
+        setLocaleState(normalizeLocale(localeValue.value))
+        setDensityState(normalizeDensity(densityValue.value))
+        setAccentState(normalizeAccent(accentValue.value))
+      },
+      () => undefined
+    )
+    return () => {
+      live = false
+    }
+  }, [])
+
   useEffect(() => {
     applyThemePreference(theme)
     return watchSystemTheme(theme, () => applyThemePreference(theme))
