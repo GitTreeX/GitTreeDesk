@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { RepoRecord, RepoStatus } from '@gitreedesk/shared'
+import { isRepoArchived } from '@gitreedesk/shared'
 import { useShellLayout } from '../contexts/layout'
 import { useTreeUi, type TreeViewKind } from '../contexts/tree'
 import { useWorkspace } from '../contexts/workspace'
@@ -207,6 +208,10 @@ function ScmHeader({
     (record: RepoRecord): RepoStatus | null => statuses.get(record.gitDir)?.status ?? null,
     [statuses]
   )
+  const isArchived = useCallback(
+    (record: RepoRecord): boolean => isRepoArchived(descriptor?.config, record.relPath),
+    [descriptor]
+  )
 
   const sections = useMemo(
     () =>
@@ -216,16 +221,20 @@ function ScmHeader({
         isSelected: tree.isScmSelected,
         onlySelected: tree.scmOnlySelected,
         groups: DEFAULT_SCM_GROUPS,
-        ignoredFor: (record) => ignoredChanges?.[record.relPath] ?? NO_PATTERNS
+        ignoredFor: (record) => ignoredChanges?.[record.relPath] ?? NO_PATTERNS,
+        isArchived
       }),
-    [records, statusFor, tree.isScmSelected, tree.scmOnlySelected, ignoredChanges]
+    [records, statusFor, tree.isScmSelected, tree.scmOnlySelected, ignoredChanges, isArchived]
   )
 
   const ignoredCount = useMemo(() => {
     let total = 0
-    for (const record of records) total += ignoredChanges?.[record.relPath]?.length ?? 0
+    for (const record of records) {
+      if (isRepoArchived(descriptor?.config, record.relPath)) continue
+      total += ignoredChanges?.[record.relPath]?.length ?? 0
+    }
     return total
-  }, [records, ignoredChanges])
+  }, [records, ignoredChanges, descriptor])
 
   const counts = useMemo(() => {
     const totals: Record<ScmGroup, number> = {

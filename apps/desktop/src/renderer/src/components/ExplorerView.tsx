@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import {
   filterStatusByIgnored,
+  isRepoArchived,
   type DiffSource,
   type FileChange,
   type FsEntry,
@@ -28,6 +29,7 @@ import { useSettings } from '../contexts/settings'
 import { useTerminal } from '../contexts/terminal'
 import { useTreeUi } from '../contexts/tree'
 import { useWorkspace } from '../contexts/workspace'
+import { useRepoStates } from '../use-repo-states'
 import { notify, notifyError } from '../notify'
 import { WORKTREE_SOURCE, compareSourceItems, sourceLabel } from '../lib/compare-sources'
 import { rowHeightFor } from '../theme'
@@ -103,9 +105,13 @@ export function ExplorerView({
 }): JSX.Element {
   const { t } = useTranslation()
   const { descriptor, statuses, open: openWorkspace } = useWorkspace()
+  const repoStates = useRepoStates()
+  const archivedConfig = descriptor?.config
   const ignoredChanges = descriptor?.config.ignoredChanges
   const statusForDisplay = useCallback(
     (record: RepoRecord): RepoStatus | null => {
+      // Archived repositories are not refreshed; hide any stale cached status.
+      if (isRepoArchived(archivedConfig, record.relPath)) return null
       const raw = statuses.get(record.gitDir)?.status ?? null
       if (raw === null) return null
       const patterns = ignoredChanges?.[record.relPath]
@@ -113,7 +119,7 @@ export function ExplorerView({
         ? filterStatusByIgnored(raw, patterns)
         : raw
     },
-    [statuses, ignoredChanges]
+    [statuses, ignoredChanges, archivedConfig]
   )
   const tree = useTreeUi()
   const editor = useEditor()
@@ -714,13 +720,35 @@ export function ExplorerView({
     const repo = repoForPath(row.path)
     const items: ContextMenuItem[] = []
     if (repo !== null) {
-      items.push({
-        label: t('menu.openGraph'),
-        onSelect: () => {
-          repoUi.setActiveKey(repo.gitDir)
-          graph.openGraph(repo)
+      const archived = isRepoArchived(archivedConfig, repo.relPath)
+      items.push(
+        {
+          label: t('menu.openGraph'),
+          onSelect: () => {
+            repoUi.setActiveKey(repo.gitDir)
+            graph.openGraph(repo)
+          }
+        },
+        ...(archived
+          ? [
+              {
+                label: t('menu.unarchiveRepo'),
+                divider: true,
+                onSelect: () => void repoStates.unarchive(repo)
+              }
+            ]
+          : [
+              {
+                label: t('menu.archiveRepo'),
+                divider: true,
+                onSelect: () => void repoStates.archive(repo)
+              }
+            ]),
+        {
+          label: t('menu.ignoreRepo'),
+          onSelect: () => void repoStates.ignore(repo)
         }
-      })
+      )
     }
     items.push(
       {

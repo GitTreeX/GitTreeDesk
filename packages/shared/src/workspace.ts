@@ -56,6 +56,16 @@ export interface WorkspaceConfig {
   groups: WorkspaceGroup[] | null
   /** Local changes set aside from Source Control; keyed by checkout relPath, never committed. */
   ignoredChanges: WorkspaceIgnoredChanges
+  /**
+   * Repository relPaths or globs that stay listed (dimmed) but are not refreshed,
+   * watched or shown in Source Control — for repositories kept on disk but not in use.
+   */
+  archivedRepos: string[]
+  /**
+   * Repository relPaths or globs skipped during discovery altogether: never
+   * listed, read, watched or refreshed — for archives that should stay out of the way.
+   */
+  ignoredRepos: string[]
 }
 
 export interface DiscoveryStats {

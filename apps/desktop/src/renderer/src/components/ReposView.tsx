@@ -13,6 +13,7 @@ import { useWorkspace } from '../contexts/workspace'
 import { rowHeightFor } from '../theme'
 import { nextSelectable } from '../tree/nav'
 import { useRepoMenu } from '../use-repo-menu'
+import { useRepoStates } from '../use-repo-states'
 import {
   buildReposTree,
   checkoutKey,
@@ -24,7 +25,7 @@ import {
 } from '../tree/repos-model'
 import { ContextMenu } from './ContextMenu'
 import { branchLabel, RepoBadges } from './RepoBadges'
-import { CheckSquareIcon, ChevronRightIcon, SquareIcon } from './icons'
+import { ArchiveIcon, CheckSquareIcon, ChevronRightIcon, IgnoreIcon, RestoreIcon, SquareIcon } from './icons'
 
 const NO_RECORDS: readonly RepoRecord[] = []
 
@@ -49,6 +50,7 @@ export function ReposView({
   const { submodulesFor } = useSubmodules()
   const records = descriptor?.records ?? NO_RECORDS
   const query = filter.trim()
+  const repoStates = useRepoStates()
 
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set())
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
@@ -59,6 +61,8 @@ export function ReposView({
   const ignoredChanges = descriptor?.config.ignoredChanges
   const statusFor = useCallback(
     (record: RepoRecord): RepoStatus | null => {
+      // Archived repositories are not refreshed; never show a stale cached status.
+      if (repoStates.isArchived(record)) return null
       const raw = statuses.get(record.gitDir)?.status ?? null
       if (raw === null) return null
       const patterns = ignoredChanges?.[record.relPath]
@@ -66,7 +70,7 @@ export function ReposView({
         ? filterStatusByIgnored(raw, patterns)
         : raw
     },
-    [statuses, ignoredChanges]
+    [statuses, ignoredChanges, repoStates]
   )
 
   const expanded = useMemo<ReadonlySet<string> | null>(() => {
@@ -434,6 +438,7 @@ export function ReposView({
 
             const node = row.node
             const record = node.record
+            const archived = repoStates.isArchived(record)
             const status = statusFor(record)
             const isCursor = node.key === cursorKey
             const isSelected = selected.has(node.key)
@@ -460,7 +465,7 @@ export function ReposView({
                 title={record.path}
                 className={`group/repo flex cursor-default items-center gap-1.5 pr-2 text-sm ${
                   isCursor ? 'bg-accent/10' : isSelected ? 'bg-ink/5' : 'hover:bg-ink/5'
-                } ${record.external || prunable ? 'opacity-60' : ''}`}
+                } ${archived ? 'opacity-50' : record.external || prunable ? 'opacity-60' : ''}`}
                 style={{
                   position: 'absolute',
                   top: 0,
@@ -504,6 +509,11 @@ export function ReposView({
                     onMouseDown={(event) => event.stopPropagation()}
                     onChange={() => toggleScm(record)}
                   />
+                )}
+                {archived && (
+                  <span title={t('repoStates.archivedBadge')} className="flex shrink-0 items-center">
+                    <ArchiveIcon className="size-3.5 text-muted" />
+                  </span>
                 )}
                 <span className="max-w-[50%] min-w-0 shrink-0 truncate font-medium text-ink">
                   {query !== '' ? <HighlightText text={record.name} query={query} /> : record.name}
@@ -573,6 +583,8 @@ function ReposToolbar({
   const { descriptor } = useWorkspace()
   const tree = useTreeUi()
   const records = descriptor?.records ?? NO_RECORDS
+  const { ignoredPatterns, restoreIgnored } = useRepoStates()
+  const [ignoredOpen, setIgnoredOpen] = useState(false)
 
   const chips: readonly { key: 'dirty' | 'aheadBehind' | 'worktrees'; label: string }[] = [
     { key: 'dirty', label: t('filters.dirty') },
@@ -582,6 +594,7 @@ function ReposToolbar({
   const scopes: readonly RepoScope[] = ['all', 'active', 'disabled']
 
   return (
+    <>
     <div className="flex min-h-8 shrink-0 flex-wrap items-center gap-1 border-b border-line px-2 py-1">
       {!selecting && (
         <>
@@ -645,15 +658,54 @@ function ReposToolbar({
             </button>
           </>
         ) : (
-          <button
-            type="button"
-            className="whitespace-nowrap rounded border border-line px-1.5 py-0.5 text-xs text-muted hover:bg-ink/5 hover:text-ink"
-            onClick={onStartSelecting}
-          >
-            {t('repos.chooseVisible')}
-          </button>
+          <>
+            {ignoredPatterns.length > 0 && (
+              <button
+                type="button"
+                aria-pressed={ignoredOpen}
+                title={t('repoStates.ignoredListHint')}
+                className={`whitespace-nowrap rounded border px-1.5 py-0.5 text-xs ${
+                  ignoredOpen
+                    ? 'border-accent/60 bg-accent/15 text-ink'
+                    : 'border-line text-muted hover:bg-ink/5 hover:text-ink'
+                }`}
+                onClick={() => setIgnoredOpen((current) => !current)}
+              >
+                {t('repoStates.ignoredList', { count: ignoredPatterns.length })}
+              </button>
+            )}
+            <button
+              type="button"
+              className="whitespace-nowrap rounded border border-line px-1.5 py-0.5 text-xs text-muted hover:bg-ink/5 hover:text-ink"
+              onClick={onStartSelecting}
+            >
+              {t('repos.chooseVisible')}
+            </button>
+          </>
         )}
       </div>
     </div>
+    {!selecting && ignoredOpen && ignoredPatterns.length > 0 && (
+      <div className="shrink-0 border-b border-line bg-ink/[0.02] px-2 py-1.5">
+        <p className="pb-1 text-[11px] text-muted">{t('repoStates.ignoredListHint')}</p>
+        <ul className="flex flex-col gap-1">
+          {ignoredPatterns.map((pattern) => (
+            <li key={pattern} className="flex items-center gap-1.5">
+              <IgnoreIcon className="size-3.5 shrink-0 text-muted" />
+              <span className="min-w-0 flex-1 truncate font-mono text-xs text-ink">{pattern}</span>
+              <button
+                type="button"
+                className="flex shrink-0 items-center gap-1 rounded border border-line px-1.5 py-0.5 text-xs text-muted hover:bg-ink/5 hover:text-ink"
+                onClick={() => void restoreIgnored(pattern)}
+              >
+                <RestoreIcon className="size-3.5" />
+                {t('repoStates.restore')}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+    )}
+    </>
   )
 }

@@ -37,6 +37,7 @@ interface WorkspaceContextValue {
   refresh: () => Promise<void>
   rescan: (options?: { raiseBudget?: boolean }) => Promise<void>
   setIgnoredChanges: (repo: string, patterns: string[]) => Promise<void>
+  setRepoStates: (archivedRepos: string[], ignoredRepos: string[]) => Promise<void>
   setTrusted: (trusted: boolean) => Promise<void>
   clearError: () => void
 }
@@ -162,6 +163,15 @@ export function WorkspaceProvider({ children }: { children: ReactNode }): JSX.El
     }
   }, [])
 
+  const setRepoStates = useCallback(async (archivedRepos: string[], ignoredRepos: string[]) => {
+    try {
+      const { config } = await api.invoke('workspace:setRepoStates', { archivedRepos, ignoredRepos })
+      setDescriptor((current) => (current === null ? current : { ...current, config }))
+    } catch (error) {
+      setLastError(errorMessage(error))
+    }
+  }, [])
+
   const setTrusted = useCallback(async (trusted: boolean) => {
     try {
       await api.invoke('trust:grant', { trusted })
@@ -234,6 +244,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }): JSX.El
       refresh,
       rescan,
       setIgnoredChanges,
+      setRepoStates,
       setTrusted,
       clearError
     }),
@@ -249,6 +260,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }): JSX.El
       refresh,
       rescan,
       setIgnoredChanges,
+      setRepoStates,
       setTrusted,
       clearError
     ]

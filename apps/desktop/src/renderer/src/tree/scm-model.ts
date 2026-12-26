@@ -90,6 +90,8 @@ export interface ScmModelOptions {
   untrackedLimitFor?: (key: string) => number
   /** "Ignored for now" patterns for a checkout; those changes count as absent. */
   ignoredFor?: (record: RepoRecord) => readonly string[]
+  /** Archived repositories stay out of Source Control until restored. */
+  isArchived?: (record: RepoRecord) => boolean
 }
 
 function nameOf(path: string): string {
@@ -127,7 +129,9 @@ function byPath(rows: ScmRow[]): ScmRow[] {
  * narrowed to the checkboxes of the Repos view and are hidden when clean.
  */
 export function buildScmModel(options: ScmModelOptions): ScmRepoSection[] {
-  const records = [...options.records].sort((a, b) => a.relPath.localeCompare(b.relPath))
+  const records = [...options.records]
+    .filter((record) => options.isArchived?.(record) !== true)
+    .sort((a, b) => a.relPath.localeCompare(b.relPath))
   const sections: ScmRepoSection[] = []
 
   for (const record of records) {
@@ -216,8 +220,11 @@ export function buildIgnoredModel(options: {
   records: readonly RepoRecord[]
   statusFor: (record: RepoRecord) => RepoStatus | null
   ignoredFor: (record: RepoRecord) => readonly string[]
+  isArchived?: (record: RepoRecord) => boolean
 }): IgnoredRepoSection[] {
-  const records = [...options.records].sort((a, b) => a.relPath.localeCompare(b.relPath))
+  const records = [...options.records]
+    .filter((record) => options.isArchived?.(record) !== true)
+    .sort((a, b) => a.relPath.localeCompare(b.relPath))
   const sections: IgnoredRepoSection[] = []
   for (const record of records) {
     const patterns = [...new Set(options.ignoredFor(record).filter((pattern) => pattern.length > 0))]

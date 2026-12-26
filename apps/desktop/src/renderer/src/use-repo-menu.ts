@@ -9,6 +9,7 @@ import { useTerminal } from './contexts/terminal'
 import { useTreeUi } from './contexts/tree'
 import { useWorkspace } from './contexts/workspace'
 import { notifyError } from './notify'
+import { useRepoStates } from './use-repo-states'
 import { checkoutKey, isSubmoduleRecord, submoduleParentOf } from './tree/repos-model'
 import type { ContextMenuItem } from './components/ContextMenu'
 
@@ -37,6 +38,7 @@ export function useRepoMenu(): (
   const tree = useTreeUi()
   const terminal = useTerminal()
   const { submodulesFor } = useSubmodules()
+  const repoStates = useRepoStates()
   const records = descriptor?.records ?? []
 
   const copyPath = (text: string): void => {
@@ -264,6 +266,22 @@ export function useRepoMenu(): (
         disabled: pruneAnchor === null,
         onSelect: () => {
           if (pruneAnchor !== null) operations.pruneWorktrees(pruneAnchor)
+        }
+      },
+      // Workspace membership: archived stays listed but idle; ignored is skipped entirely.
+      {
+        label: repoStates.isArchived(record) ? t('menu.unarchiveRepo') : t('menu.archiveRepo'),
+        divider: true,
+        onSelect: () => {
+          void (repoStates.isArchived(record)
+            ? repoStates.unarchive(record)
+            : repoStates.archive(record))
+        }
+      },
+      {
+        label: t('menu.ignoreRepo'),
+        onSelect: () => {
+          void repoStates.ignore(record)
         }
       },
       // Copy and open.

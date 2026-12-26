@@ -62,6 +62,10 @@ export const invokeSchemas = {
       }),
     patterns: z.array(z.string().min(1).max(1024)).max(256)
   }),
+  'workspace:setRepoStates': z.object({
+    archivedRepos: z.array(z.string().min(1).max(1024)).max(500),
+    ignoredRepos: z.array(z.string().min(1).max(1024)).max(500)
+  }),
   'workspace:removeRecent': z.object({ root: pathString }),
   'git:status': z.object({ gitDir: pathString, refresh: z.boolean().optional() }),
   'git:stage': z.object({ gitDir: pathString, paths: z.array(repoRelPath).min(1).max(1024) }),

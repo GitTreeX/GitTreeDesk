@@ -6,7 +6,7 @@ import type {
   WorkspaceIgnoredChanges,
   WorkspaceScanConfig
 } from '@gitreedesk/shared'
-import { normalizeIgnoredPattern } from '@gitreedesk/shared'
+import { normalizeIgnoredPattern, normalizeRepoPattern } from '@gitreedesk/shared'
 
 export const WORKSPACE_DIR = '.gitreedesk'
 export const WORKSPACE_CONFIG_FILE = 'workspace.json'
@@ -18,7 +18,15 @@ export const DEFAULT_SCAN: WorkspaceScanConfig = Object.freeze({
 })
 
 export function defaultWorkspaceConfig(name: string | null): WorkspaceConfig {
-  return { name, exclude: [], scan: { ...DEFAULT_SCAN }, groups: null, ignoredChanges: {} }
+  return {
+    name,
+    exclude: [],
+    scan: { ...DEFAULT_SCAN },
+    groups: null,
+    ignoredChanges: {},
+    archivedRepos: [],
+    ignoredRepos: []
+  }
 }
 
 export interface LoadedWorkspaceConfig {
@@ -126,6 +134,28 @@ function parseIgnoredChanges(raw: unknown, issues: string[]): WorkspaceIgnoredCh
   return result
 }
 
+function parseRepoPatterns(raw: unknown, key: string, issues: string[]): string[] {
+  if (raw === undefined) return []
+  if (!Array.isArray(raw)) {
+    issues.push(`workspace.json: "${key}" must be an array of repository paths or globs; ignored`)
+    return []
+  }
+  const patterns: string[] = []
+  for (const entry of raw) {
+    if (typeof entry !== 'string') {
+      issues.push(`workspace.json: "${key}" entries must be strings; entry ignored`)
+      continue
+    }
+    const normalized = normalizeRepoPattern(entry)
+    if (normalized === null) {
+      issues.push(`workspace.json: "${key}" entries must be non-empty; entry ignored`)
+      continue
+    }
+    if (!patterns.includes(normalized)) patterns.push(normalized)
+  }
+  return patterns
+}
+
 /** Tolerant parse: unusable values fall back to defaults and are reported in `issues`. */
 export function parseWorkspaceConfig(raw: unknown, fallbackName: string): LoadedWorkspaceConfig {
   const issues: string[] = []
@@ -148,7 +178,9 @@ export function parseWorkspaceConfig(raw: unknown, fallbackName: string): Loaded
       exclude: parseExclude(record['exclude'], issues),
       scan: parseScan(record['scan'], issues),
       groups: parseGroups(record['groups'], issues),
-      ignoredChanges: parseIgnoredChanges(record['ignoredChanges'], issues)
+      ignoredChanges: parseIgnoredChanges(record['ignoredChanges'], issues),
+      archivedRepos: parseRepoPatterns(record['archivedRepos'], 'archivedRepos', issues),
+      ignoredRepos: parseRepoPatterns(record['ignoredRepos'], 'ignoredRepos', issues)
     },
     issues
   }

@@ -71,12 +71,25 @@ const en = {
       invalidName: 'Enter a name without slashes'
     }
   },
+  repoStates: {
+    archived: 'Archived “{{name}}” — no longer refreshed, watched or shown in Source Control',
+    restored: 'Restored “{{name}}”',
+    ignored: 'Ignored “{{name}}” — no longer scanned or listed; restore it from the ignored list in the Repositories view',
+    patternRestored: 'Restored {{pattern}}',
+    archivedBadge: 'Archived',
+    ignoredList: 'Ignored {{count}}',
+    ignoredListHint: 'These repository paths are skipped during scanning. Restore one to bring it back into the Repositories list.',
+    restore: 'Restore'
+  },
   menu: {
     newFile: 'New File',
     newFolder: 'New Folder',
     openInEditor: 'Open in VS Code',
     reveal: 'Reveal in File Manager',
     revealInExplorer: 'Reveal in Explorer',
+    archiveRepo: 'Archive Repository (Keep Listed, Stop Refreshing)',
+    unarchiveRepo: 'Unarchive Repository',
+    ignoreRepo: 'Ignore Repository (Skip Scanning)',
     copyPath: 'Copy Path',
     copyPaths: 'Copy Paths',
     copyRelativePath: 'Copy Relative Path',

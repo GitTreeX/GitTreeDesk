@@ -140,6 +140,7 @@ import type {
   WorkspaceIgnoredChanges,
   WorkspaceListFilesResponse,
   WorkspaceSetIgnoredChangesRequest,
+  WorkspaceSetRepoStatesRequest,
   WatchScopeKind
 } from '@gitreedesk/shared'
 import {
@@ -147,6 +148,7 @@ import {
   findSettingDescriptor,
   isIgnoredChange,
   normalizeIgnoredPattern,
+  normalizeRepoPattern,
   sanitizeSettingValue
 } from '@gitreedesk/shared'
 import {
@@ -683,6 +685,37 @@ export class WorkspaceService {
       else raw['ignoredChanges'] = next
     })
     session.setConfig(loaded.config)
+    this.#emit({ type: 'configChanged', root: session.root, config: loaded.config })
+    return { config: loaded.config }
+  }
+
+  /**
+   * Sets which repositories are archived (listed but idle) or ignored (left out
+   * of discovery) in `workspace.json`. The change applies to the open session
+   * immediately — watchers, refreshes and, for ignore changes, a rescan.
+   */
+  async setRepoStates(
+    request: WorkspaceSetRepoStatesRequest
+  ): Promise<{ config: WorkspaceConfig }> {
+    const session = this.#requireSession()
+    const clean = (inputs: readonly string[]): string[] => {
+      const result: string[] = []
+      for (const raw of inputs) {
+        const normalized = normalizeRepoPattern(raw)
+        if (normalized !== null && !result.includes(normalized)) result.push(normalized)
+      }
+      return result
+    }
+    const archivedRepos = clean(request.archivedRepos)
+    const ignoredRepos = clean(request.ignoredRepos)
+
+    const loaded = await updateWorkspaceConfig(session.root, (raw) => {
+      if (archivedRepos.length === 0) delete raw['archivedRepos']
+      else raw['archivedRepos'] = archivedRepos
+      if (ignoredRepos.length === 0) delete raw['ignoredRepos']
+      else raw['ignoredRepos'] = ignoredRepos
+    })
+    await session.applyConfig(loaded.config)
     this.#emit({ type: 'configChanged', root: session.root, config: loaded.config })
     return { config: loaded.config }
   }

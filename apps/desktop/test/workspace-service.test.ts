@@ -1755,4 +1755,42 @@ describe('submodule operations', () => {
     const blank = await instance.searchEntries({ path: base, query: '   ' })
     expect(blank.entries).toEqual([])
   }, 60_000)
+
+  it('archives and ignores repositories through workspace.json with immediate effect', async () => {
+    const root = await tempDir('gtd-svc-states-')
+    const userData = await tempDir('gtd-svc-data-')
+    await initRepo(join(root, 'api'))
+    await initRepo(join(root, 'web'))
+
+    const events: WorkspaceServiceEvent[] = []
+    const instance = service(userData, events)
+    const descriptor = await instance.open(root)
+    expect(descriptor.records.map((record) => record.relPath).sort()).toEqual(['api', 'web'])
+
+    const reposEvents = (): Extract<WorkspaceServiceEvent, { type: 'reposChanged' }>[] =>
+      events.filter((event): event is Extract<WorkspaceServiceEvent, { type: 'reposChanged' }> => event.type === 'reposChanged')
+
+    // Archive: written to workspace.json, announced, and the repository stays listed.
+    const archived = await instance.setRepoStates({ archivedRepos: ['web'], ignoredRepos: [] })
+    expect(archived.config.archivedRepos).toEqual(['web'])
+    expect(events.at(-1)).toMatchObject({ type: 'configChanged', config: { archivedRepos: ['web'] } })
+    const rawAfterArchive = JSON.parse(await readFile(join(root, '.gitreedesk', 'workspace.json'), 'utf8'))
+    expect(rawAfterArchive.archivedRepos).toEqual(['web'])
+    expect(rawAfterArchive.ignoredRepos).toBeUndefined()
+
+    // Ignore: rescanning drops the repository from the registry.
+    const ignored = await instance.setRepoStates({ archivedRepos: [], ignoredRepos: ['web'] })
+    expect(ignored.config.ignoredRepos).toEqual(['web'])
+    expect(ignored.config.archivedRepos).toEqual([])
+    expect(
+      reposEvents().some((event) => event.diff.removed.some((record) => record.relPath === 'web'))
+    ).toBe(true)
+
+    // Restoring brings it back through another rescan.
+    const restored = await instance.setRepoStates({ archivedRepos: [], ignoredRepos: [] })
+    expect(restored.config.ignoredRepos).toEqual([])
+    expect(
+      reposEvents().some((event) => event.diff.added.some((record) => record.relPath === 'web'))
+    ).toBe(true)
+  }, 60_000)
 })

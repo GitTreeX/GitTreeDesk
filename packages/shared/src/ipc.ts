@@ -1081,6 +1081,11 @@ export interface WorkspaceConfigChangedEvent {
   config: WorkspaceConfig
 }
 
+export interface WorkspaceSetRepoStatesRequest {
+  archivedRepos: string[]
+  ignoredRepos: string[]
+}
+
 export interface WatcherDegradedEvent {
   root: string
   kind: WatchScopeKind
@@ -1274,6 +1279,10 @@ export interface InvokeMap {
     request: WorkspaceSetIgnoredChangesRequest
     response: { config: WorkspaceConfig }
   }
+  'workspace:setRepoStates': {
+    request: WorkspaceSetRepoStatesRequest
+    response: { config: WorkspaceConfig }
+  }
   'workspace:pick': { request: undefined; response: { path: string | null } }
   'workspace:removeRecent': { request: WorkspaceRemoveRecentRequest; response: null }
   'git:status': { request: GitStatusRequest; response: { status: RepoStatus } }
@@ -1441,6 +1450,7 @@ export const INVOKE_CHANNELS = [
   'workspace:recent',
   'workspace:rescan',
   'workspace:setIgnoredChanges',
+  'workspace:setRepoStates',
   'workspace:pick',
   'workspace:removeRecent',
   'git:status',

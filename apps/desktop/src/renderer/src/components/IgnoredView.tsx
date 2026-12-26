@@ -1,6 +1,7 @@
 import { useCallback, useMemo, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { RepoRecord, RepoStatus } from '@gitreedesk/shared'
+import { isRepoArchived } from '@gitreedesk/shared'
 import { repoInfoOf, scmDiffSpec, useEditor } from '../contexts/editor'
 import { useWorkspace } from '../contexts/workspace'
 import { notify } from '../notify'
@@ -39,9 +40,14 @@ export function IgnoredView(): JSX.Element {
     [descriptor]
   )
 
+  const isArchived = useCallback(
+    (record: RepoRecord): boolean => isRepoArchived(descriptor?.config, record.relPath),
+    [descriptor]
+  )
+
   const sections = useMemo(
-    () => buildIgnoredModel({ records, statusFor, ignoredFor }),
-    [records, statusFor, ignoredFor]
+    () => buildIgnoredModel({ records, statusFor, ignoredFor, isArchived }),
+    [records, statusFor, ignoredFor, isArchived]
   )
 
   const restore = useCallback(

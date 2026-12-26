@@ -176,6 +176,7 @@ function createHandlers(
     'workspace:recent': () => ({ workspaces: service.recent() }),
     'workspace:rescan': (request) => service.rescan(request.dirs, request.raiseBudget === true),
     'workspace:setIgnoredChanges': (request) => service.setIgnoredChanges(request),
+    'workspace:setRepoStates': (request) => service.setRepoStates(request),
     'workspace:pick': () => pickWorkspaceFolder(),
     'workspace:removeRecent': (request) => service.removeRecent(request.root),
     'git:status': (request) => service.getStatus(request),

@@ -1,6 +1,7 @@
 import { realpath } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import type { DiscoveryResult, DiscoveryStats, RepoRecord, RepoStatus, WorkspaceConfig } from '@gitreedesk/shared'
+import { isRepoArchived } from '@gitreedesk/shared'
 import type { GitPool } from '@gitreedesk/git-core'
 import { loadWorkspaceConfig } from './config'
 import { discoverRepositories } from './discovery'
@@ -143,9 +144,17 @@ export class WorkspaceSession {
     this.#registry = new WorkspaceRegistry({ root: this.#root, config: loaded.config })
     this.#registry.replace(result.repos)
 
-    await this.#startWatcher(loaded.config, result.repos)
-    void this.warmUp()
+    const active = this.#activeRecords(result.repos)
+    await this.#startWatcher(loaded.config, active)
+    void this.warmUp(active)
     return result
+  }
+
+  /** Records that take part in status reads, watching and refreshes (archived ones are set aside). */
+  #activeRecords(records: readonly RepoRecord[] = this.registry.all): RepoRecord[] {
+    const config = this.#config
+    if (config === null || config.archivedRepos.length === 0) return [...records]
+    return records.filter((record) => !isRepoArchived(config, record.relPath))
   }
 
   async #startWatcher(config: WorkspaceConfig, records: readonly RepoRecord[]): Promise<void> {
@@ -171,6 +180,39 @@ export class WorkspaceSession {
     this.#config = config
     this.#registry?.setConfig(config)
     this.#watcher?.setConfig(config)
+    if (this.#registry !== null) this.#watcher?.updateRepos(this.#activeRecords())
+  }
+
+  /**
+   * Applies a configuration edited while the workspace is open: archived repositories
+   * stop being watched and lose their cached status, restored ones warm up again, and
+   * an ignore-list change triggers a rescan so hidden repositories leave (or re-enter)
+   * the registry.
+   */
+  async applyConfig(config: WorkspaceConfig): Promise<void> {
+    if (!this.#opened) {
+      this.setConfig(config)
+      return
+    }
+    const previous = this.#config
+    const ignoredChanged =
+      previous === null ||
+      previous.ignoredRepos.length !== config.ignoredRepos.length ||
+      previous.ignoredRepos.some((pattern, index) => pattern !== config.ignoredRepos[index])
+    const records = this.registry.all
+    this.setConfig(config)
+    if (previous !== null) {
+      for (const record of records) {
+        const was = isRepoArchived(previous, record.relPath)
+        const now = isRepoArchived(config, record.relPath)
+        if (!was && now && record.gitDir !== '') this.#scheduler.forget(record.gitDir)
+      }
+      const restored = records.filter(
+        (record) => isRepoArchived(previous, record.relPath) && !isRepoArchived(config, record.relPath)
+      )
+      if (restored.length > 0) void this.warmUp(restored)
+    }
+    if (ignoredChanged) await this.rescan()
   }
 
   /**
@@ -183,7 +225,7 @@ export class WorkspaceSession {
   }
 
   async warmUp(records?: readonly RepoRecord[]): Promise<void> {
-    const targets = records ?? this.registry.all
+    const targets = this.#activeRecords(records ?? this.registry.all)
     await Promise.allSettled(targets.map((record) => this.#requestStatus(record, 'warmup')))
   }
 
@@ -287,7 +329,7 @@ export class WorkspaceSession {
   #applyRecords(next: readonly RepoRecord[], stats?: DiscoveryStats): void {
     const diff = this.registry.replace(next)
     for (const record of diff.removed) this.#scheduler.forget(record.gitDir)
-    this.#watcher?.updateRepos(next)
+    this.#watcher?.updateRepos(this.#activeRecords())
     if (diff.added.length > 0 || diff.updated.length > 0) void this.warmUp([...diff.added, ...diff.updated])
     const changed = diff.added.length > 0 || diff.removed.length > 0 || diff.updated.length > 0
     // A full rescan reports even an unchanged result: its stats still refresh the UI.
@@ -300,7 +342,7 @@ export class WorkspaceSession {
     // A degraded scope's poll is its only change signal: force a full read instead of
     // letting the git-dir fingerprint skip working-tree edits.
     const requestReason: StatusReason = reason === 'poll' ? 'fallback' : 'event'
-    const records = this.registry.all
+    const records = this.#activeRecords()
     const targets = new Map<string, RepoRecord>()
 
     for (const batch of batches) {
@@ -318,7 +360,7 @@ export class WorkspaceSession {
 
   #refreshTree(paths: readonly string[]): void {
     this.#options.onTreeChange?.(paths)
-    const records = this.registry.all
+    const records = this.#activeRecords()
     const seen = new Set<string>()
 
     for (const path of paths) {

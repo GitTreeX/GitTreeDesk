@@ -2,6 +2,7 @@ import { readdir, realpath, stat } from 'node:fs/promises'
 import { basename, join, relative, resolve } from 'node:path'
 import type { Dirent } from 'node:fs'
 import type { DiscoveryResult, DiscoveryStats, RepoKind, RepoRecord, WorkspaceConfig } from '@gitreedesk/shared'
+import { isInsideIgnoredRepo, isRepoIgnored } from '@gitreedesk/shared'
 import { type GitPool, listWorktrees, pathExists, resolveRepoDirs } from '@gitreedesk/git-core'
 import { createPathMatcher } from './glob'
 import { canonicalPath } from './paths'
@@ -130,7 +131,10 @@ async function scanDirectories(
       if (bareLike) continue
 
       const childPath = join(current.dir, name)
-      if (exclude(toPosix(relative(root, childPath)))) continue
+      const relativePosix = toPosix(relative(root, childPath))
+      if (exclude(relativePosix)) continue
+      // Ignored repositories are not descended into: their folders are never scanned.
+      if (isInsideIgnoredRepo(config.ignoredRepos, relativePosix)) continue
 
       const isLink = entry.isSymbolicLink()
       if (!entry.isDirectory() && !isLink) continue
@@ -269,6 +273,7 @@ export async function discoverRepositories(options: DiscoverOptions): Promise<Di
   const rootPosix = await realpathPosix(resolve(options.root))
   const scanBase = options.scope === undefined ? rootPosix : await canonicalPath(resolve(options.scope))
   if (!(await pathExists(scanBase))) return emptyResult()
+  if (isInsideIgnoredRepo(config.ignoredRepos, toPosix(relative(rootPosix, scanBase)))) return emptyResult()
 
   const startDepth = depthOf(rootPosix, scanBase)
   const scan = await scanDirectories(rootPosix, scanBase, startDepth, config, signal, issues)
@@ -387,22 +392,26 @@ export async function discoverRepositories(options: DiscoverOptions): Promise<Di
 
   linkRecordParents(records)
 
+  // Linked worktrees listed by an active repository can live at a path an ignore
+  // pattern covers; drop those as well so the config holds for every checkout kind.
+  const visible = records.filter((record) => !isRepoIgnored(config, record.relPath))
+
   await Promise.all(
-    records.map(async (record) => {
+    visible.map(async (record) => {
       if (record.kind === 'bare') return
       record.hasSubmodules = await pathExists(join(record.path, '.gitmodules'))
     })
   )
 
-  records.sort((a, b) => a.relPath.localeCompare(b.relPath))
+  visible.sort((a, b) => a.relPath.localeCompare(b.relPath))
 
   const stats: DiscoveryStats = {
     dirsScanned: scan.dirsScanned,
     candidates: scan.candidates.length,
-    repos: records.length,
+    repos: visible.length,
     budgetExceeded: scan.budgetExceeded,
     maxDepthReached: scan.maxDepthReached
   }
 
-  return { repos: records, stats, issues }
+  return { repos: visible, stats, issues }
 }

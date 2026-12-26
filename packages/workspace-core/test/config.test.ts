@@ -25,6 +25,8 @@ describe('parseWorkspaceConfig', () => {
     expect(config.groups).toBeNull()
     expect(config.scan).toEqual(DEFAULT_SCAN)
     expect(config.ignoredChanges).toEqual({})
+    expect(config.archivedRepos).toEqual([])
+    expect(config.ignoredRepos).toEqual([])
     expect(issues).toEqual([])
   })
 
@@ -39,7 +41,9 @@ describe('parseWorkspaceConfig', () => {
         ignoredChanges: {
           'backend/api': ['.env', 'todo-*.md', './notes/'],
           '': ['scratch/']
-        }
+        },
+        archivedRepos: ['legacy/**', './vendor/old/', 'legacy/**'],
+        ignoredRepos: ['archive', 'archive']
       },
       'fallback'
     )
@@ -51,9 +55,21 @@ describe('parseWorkspaceConfig', () => {
       ignoredChanges: {
         'backend/api': ['.env', 'todo-*.md', 'notes'],
         '': ['scratch']
-      }
+      },
+      archivedRepos: ['legacy/**', 'vendor/old'],
+      ignoredRepos: ['archive']
     })
     expect(issues).toEqual([])
+  })
+
+  it('tolerates unusable repository list entries and reports them', () => {
+    const { config, issues } = parseWorkspaceConfig(
+      { archivedRepos: ['legacy', 7, '  '], ignoredRepos: 'archive' },
+      'acme'
+    )
+    expect(config.archivedRepos).toEqual(['legacy'])
+    expect(config.ignoredRepos).toEqual([])
+    expect(issues.length).toBeGreaterThanOrEqual(3)
   })
 
   it('tolerates unusable ignoredChanges entries and reports them', () => {

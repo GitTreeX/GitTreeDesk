@@ -280,4 +280,26 @@ describe('ignored changes', () => {
       ['gone.log', true, []]
     ])
   })
+
+  it('leaves archived repositories out of the change list and the ignored model', () => {
+    const api = record({ path: '/ws/api' })
+    const web = record({ path: '/ws/web' })
+    const isArchived = (repo: RepoRecord): boolean => repo.relPath === 'web'
+    const model = buildScmModel(
+      options({
+        records: [api, web],
+        statusFor: () => status({ unstaged: [{ path: 'a.ts', kind: 'modified' }] }),
+        isArchived
+      })
+    )
+    expect(model.map((section) => section.record.relPath)).toEqual(['api'])
+
+    const sections = buildIgnoredModel({
+      records: [api, web],
+      statusFor: () => status({ unstaged: [{ path: 'b.ts', kind: 'modified' }] }),
+      ignoredFor: () => ['b.ts'],
+      isArchived
+    })
+    expect(sections.map((section) => section.record.relPath)).toEqual(['api'])
+  })
 })

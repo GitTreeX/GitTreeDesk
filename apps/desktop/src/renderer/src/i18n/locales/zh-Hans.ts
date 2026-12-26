@@ -73,12 +73,25 @@ export const zhHansResource: TranslationResource = {
       invalidName: '名称不能包含斜杠'
     }
   },
+  repoStates: {
+    archived: '已归档“{{name}}”，不再刷新、监听或显示在源代码管理中',
+    restored: '已恢复“{{name}}”',
+    ignored: '已忽略“{{name}}”，不再扫描和显示；可在仓库视图的“已忽略”列表中恢复',
+    patternRestored: '已恢复 {{pattern}}',
+    archivedBadge: '已归档',
+    ignoredList: '已忽略 {{count}}',
+    ignoredListHint: '这些仓库路径不会参与扫描；恢复后重新出现在仓库列表中。',
+    restore: '恢复'
+  },
   menu: {
     newFile: '新建文件',
     newFolder: '新建文件夹',
     openInEditor: '在 VS Code 中打开',
     reveal: '在文件管理器中显示',
     revealInExplorer: '在资源管理器中显示',
+    archiveRepo: '归档仓库（保留但不刷新）',
+    unarchiveRepo: '取消归档',
+    ignoreRepo: '忽略仓库（不再扫描和显示）',
     copyPath: '复制路径',
     copyPaths: '复制多个路径',
     copyRelativePath: '复制相对路径',

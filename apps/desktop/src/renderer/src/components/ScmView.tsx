@@ -10,6 +10,7 @@ import {
 } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ConflictSide, RepoRecord, RepoStatus } from '@gitreedesk/shared'
+import { isRepoArchived } from '@gitreedesk/shared'
 import { api } from '../api'
 import { isEditableTarget } from '../commands/keybinding'
 import { repoInfoOf, scmDiffSpec, useEditor } from '../contexts/editor'
@@ -164,6 +165,10 @@ export function ScmView(): JSX.Element {
     (record: RepoRecord): readonly string[] => ignoredChanges?.[record.relPath] ?? NO_PATTERNS,
     [ignoredChanges]
   )
+  const isArchived = useCallback(
+    (record: RepoRecord): boolean => isRepoArchived(descriptor?.config, record.relPath),
+    [descriptor]
+  )
 
   const sections = useMemo(
     () =>
@@ -174,7 +179,8 @@ export function ScmView(): JSX.Element {
         onlySelected: tree.scmOnlySelected,
         groups: tree.scmGroups,
         untrackedLimitFor: (key) => untrackedLimits.get(key) ?? UNTRACKED_PAGE,
-        ignoredFor: ignoredPatternsFor
+        ignoredFor: ignoredPatternsFor,
+        isArchived
       }),
     [
       records,
@@ -183,7 +189,8 @@ export function ScmView(): JSX.Element {
       tree.scmOnlySelected,
       tree.scmGroups,
       untrackedLimits,
-      ignoredPatternsFor
+      ignoredPatternsFor,
+      isArchived
     ]
   )
 

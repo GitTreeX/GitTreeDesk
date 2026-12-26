@@ -2,6 +2,7 @@ import { stat } from 'node:fs/promises'
 import { basename, dirname, relative } from 'node:path'
 import { subscribe as subscribeFs, type Event as FsEvent } from '@parcel/watcher'
 import type { RepoRecord, WatchScopeKind, WorkspaceConfig } from '@gitreedesk/shared'
+import { isInsideIgnoredRepo } from '@gitreedesk/shared'
 import { matchesSubtree } from './glob'
 
 export type { WatchScopeKind }
@@ -403,7 +404,8 @@ export class WatcherService {
   }
 
   #isExcluded(path: string): boolean {
-    return matchesSubtree(this.#config.exclude, toPosix(relative(this.#root, path)))
+    const rel = toPosix(relative(this.#root, path))
+    return matchesSubtree(this.#config.exclude, rel) || isInsideIgnoredRepo(this.#config.ignoredRepos, rel)
   }
 
   #scheduleFlush(): void {

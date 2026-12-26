@@ -255,4 +255,24 @@ describe('discoverRepositories', () => {
     },
     60_000
   )
+
+  it(
+    'skips ignored repository subtrees during discovery but still lists archived ones',
+    async () => {
+      const ws = await tempDir()
+      await initRepo(join(ws, 'api-server'))
+      await initRepo(join(ws, 'archive', 'legacy'))
+      await initRepo(join(ws, 'archive', 'legacy', 'nested'))
+      await initRepo(join(ws, 'vendor', 'old'))
+
+      const config = testConfig({
+        ignoredRepos: ['archive/legacy'],
+        archivedRepos: ['vendor/old']
+      })
+      const result = await discoverRepositories({ root: ws, config, pool: pool() })
+      const relPaths = result.repos.map((record) => record.relPath).sort()
+      expect(relPaths).toEqual(['api-server', 'vendor/old'])
+    },
+    60_000
+  )
 })
