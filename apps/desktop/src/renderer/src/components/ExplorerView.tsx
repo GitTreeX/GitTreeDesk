@@ -43,13 +43,11 @@ import { PromptDialog } from './PromptDialog'
 import { branchLabel, RepoBadges } from './RepoBadges'
 import {
   ChevronRightIcon,
-  FileIcon,
   FilePlusIcon,
-  FolderIcon,
-  FolderOpenIcon,
   FolderPlusIcon,
   LinkIcon
 } from './icons'
+import { FileTypeIcon } from './FileTypeIcon'
 
 const EMPTY_CHILDREN: ReadonlyMap<string, readonly FsEntry[]> = new Map()
 const EMPTY_ENTRIES: readonly FsEntry[] = []
@@ -1066,15 +1064,15 @@ function ExplorerToolbar({
 }
 
 function RowIcon({ row }: { row: ExplorerRow }): JSX.Element {
-  if (row.kind === 'dir') {
-    return row.expanded ? (
-      <FolderOpenIcon className="size-4 shrink-0 text-muted" />
-    ) : (
-      <FolderIcon className="size-4 shrink-0 text-muted" />
-    )
-  }
   if (row.kind === 'symlink') return <LinkIcon className="size-4 shrink-0 text-muted" />
-  return <FileIcon className="size-4 shrink-0 text-muted" />
+  return (
+    <FileTypeIcon
+      name={row.name}
+      isDir={row.kind === 'dir'}
+      expanded={row.expanded}
+      className="size-4"
+    />
+  )
 }
 
 function cursorRow(rows: readonly ExplorerRow[], cursor: string | null): ExplorerRow | null {

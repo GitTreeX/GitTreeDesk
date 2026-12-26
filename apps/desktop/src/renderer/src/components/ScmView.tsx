@@ -42,6 +42,7 @@ import {
   type ScmRow
 } from '../tree/scm-model'
 import { CommitBox } from './CommitBox'
+import { FileTypeIcon } from './FileTypeIcon'
 import { ConfirmDialog } from './ConfirmDialog'
 import { ContextMenu, type ContextMenuItem } from './ContextMenu'
 import { HighlightText } from './HighlightText'
@@ -52,7 +53,6 @@ import {
   ArchiveIcon,
   CheckSquareIcon,
   ChevronRightIcon,
-  FolderIcon,
   GraphIcon,
   IgnoreIcon,
   MinusIcon,
@@ -1419,7 +1419,7 @@ export function ScmView(): JSX.Element {
         }}
       >
         <ChevronRightIcon className={`size-3 shrink-0 ${node.collapsed ? '' : 'rotate-90'}`} />
-        <FolderIcon className="size-3.5 shrink-0" />
+        <FileTypeIcon name={node.name} isDir expanded={!node.collapsed} className="size-3.5" />
         <span className="min-w-0 truncate text-ink">
           {needle !== '' ? <HighlightText text={node.name} query={needle} /> : node.name}
         </span>

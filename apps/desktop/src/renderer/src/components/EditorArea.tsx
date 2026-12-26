@@ -27,23 +27,30 @@ import { PromptDialog } from './PromptDialog'
 import { SettingsView } from './SettingsView'
 import { WorkspaceOverview } from './WorkspaceOverview'
 import {
-  FileIcon,
   GraphIcon,
   HorizontalTabsIcon,
   SettingsIcon,
   VerticalTabsIcon
 } from './icons'
+import { FileTypeIcon } from './FileTypeIcon'
 
 const THEME_DARK = 'gtd-dark'
 const THEME_LIGHT = 'gtd-light'
 
-/** Generic per-kind tab icon; file-type specific icons are layered on later. */
+function baseName(path: string): string {
+  const index = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'))
+  return index >= 0 ? path.slice(index + 1) : path
+}
+
+/** Per-kind tab icon, with file-type specific icons for file-backed tabs. */
 function tabIcon(tab: EditorTab): JSX.Element | null {
   switch (tab.kind) {
     case 'file':
+      return <FileTypeIcon name={tab.name} className="size-3.5" />
     case 'commit':
+      return <FileTypeIcon name={baseName(tab.path)} className="size-3.5" />
     case 'compare':
-      return <FileIcon className="size-3.5 shrink-0 text-muted" />
+      return <FileTypeIcon name={baseName(tab.rightPath)} className="size-3.5" />
     case 'graph':
       return <GraphIcon className="size-3.5 shrink-0 text-muted" />
     case 'settings':
