@@ -25,7 +25,6 @@ import { api } from '../api'
 import { repoInfoOf, useEditor, type GraphTab } from '../contexts/editor'
 import { EMPTY_GRAPH_FILTERS, useGraph, type GraphFilters } from '../contexts/graph'
 import { useOperations, type CommitTarget } from '../contexts/operations-context'
-import { useReposUi } from '../contexts/repos'
 import { useSettings } from '../contexts/settings'
 import { useWorkspace } from '../contexts/workspace'
 import { notify } from '../notify'
@@ -132,8 +131,7 @@ function RepoGraphView({ tab }: { tab: GraphTab }): JSX.Element | null {
   const editor = useEditor()
   const operations = useOperations()
   const workspace = useWorkspace()
-  const repoUi = useReposUi()
-  const gitDir = tab.repo.gitDir
+    const gitDir = tab.repo.gitDir
   const record = useMemo(
     () => workspace.descriptor?.records.find((candidate) => candidate.gitDir === gitDir) ?? null,
     [workspace.descriptor, gitDir]
@@ -248,10 +246,9 @@ function RepoGraphView({ tab }: { tab: GraphTab }): JSX.Element | null {
       setRepoPickerOpen(false)
       setRepoQuery('')
       if (target.gitDir === gitDir) return
-      repoUi.setActiveKey(target.gitDir)
       graph.openGraph(target)
     },
-    [graph, gitDir, repoUi]
+    [graph, gitDir]
   )
 
   // The draft mirrors the stored filters while the user types; text fields

@@ -1,15 +1,14 @@
 import { useEffect, useState, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { AppInfo } from '@gitreedesk/shared'
+import { filterStatusByIgnored, isRepoArchived, type AppInfo } from '@gitreedesk/shared'
 import { api } from '../api'
 import { useEditor } from '../contexts/editor'
 import { useGraph } from '../contexts/graph'
-import { useOperations } from '../contexts/operations-context'
-import { useReposUi } from '../contexts/repos'
 import { useSettings } from '../contexts/settings'
 import { useWorkspace } from '../contexts/workspace'
+import { isDirty } from '../tree/repos-model'
 import { nextTheme, type ThemePreference } from '../theme'
-import { AlertTriangleIcon, BranchIcon, GlobeIcon, GraphIcon, MonitorIcon, MoonIcon, SunIcon } from './icons'
+import { AlertTriangleIcon, GlobeIcon, GraphIcon, MonitorIcon, MoonIcon, SunIcon } from './icons'
 
 const THEME_ICONS: Record<ThemePreference, typeof SunIcon> = {
   system: MonitorIcon,
@@ -21,8 +20,6 @@ export function StatusBar(): JSX.Element {
   const { t } = useTranslation()
   const settings = useSettings()
   const workspace = useWorkspace()
-  const repoUi = useReposUi()
-  const operations = useOperations()
   const editor = useEditor()
   const graph = useGraph()
   const [appInfo, setAppInfo] = useState<AppInfo | null>(null)
@@ -63,18 +60,20 @@ export function StatusBar(): JSX.Element {
   const workspaceName =
     workspace.descriptor?.config.name ?? workspace.descriptor?.root.split('/').pop() ?? null
 
-  const activeRecord = repoUi.activeRecord
-  const graphTarget = activeRecord !== null && activeRecord.gitDir.length > 0 ? activeRecord : null
+  const config = workspace.descriptor?.config
+  const activeRecords = (workspace.descriptor?.records ?? []).filter(
+    (record) =>
+      record.gitDir.length > 0 && !isRepoArchived(config, record.relPath)
+  )
+  const graphAvailable = activeRecords.length > 0
   const graphActive = editor.activeTab?.kind === 'graph'
-  const activeStatus =
-    activeRecord !== null ? workspace.statuses.get(activeRecord.gitDir)?.status ?? null : null
-  const detached = activeStatus?.head.detached === true
-  const branchText =
-    activeStatus === null
-      ? null
-      : activeStatus.head.detached
-        ? t('statusbar.detached', { sha: (activeStatus.head.sha ?? '').slice(0, 7) })
-        : activeStatus.head.ref
+  const dirtyCount = activeRecords.filter((record) => {
+    const raw = workspace.statuses.get(record.gitDir)?.status
+    if (raw === undefined) return false
+    const patterns = config?.ignoredChanges[record.relPath]
+    const status = patterns !== undefined && patterns.length > 0 ? filterStatusByIgnored(raw, patterns) : raw
+    return isDirty(status)
+  }).length
 
   return (
     <footer className="flex h-6 shrink-0 items-center justify-between gap-3 border-t border-line bg-panel px-2 text-xs text-muted">
@@ -85,28 +84,10 @@ export function StatusBar(): JSX.Element {
         ) : workspace.refreshing ? (
           <span>{t('statusbar.refreshing')}</span>
         ) : null}
-        {activeRecord !== null && branchText !== null && (
-          <button
-            type="button"
-            title={t('statusbar.branchTitle')}
-            className={`flex min-w-0 items-center gap-1 rounded px-1.5 py-0.5 hover:bg-ink/5 hover:text-ink ${
-              detached ? 'text-warn' : ''
-            }`}
-            onClick={() => operations.openBranches(activeRecord)}
-          >
-            <BranchIcon className="size-3.5 shrink-0" />
-            <span className="truncate font-mono">{branchText}</span>
-            {activeStatus !== null && activeStatus.upstream !== null && (
-              <>
-                {activeStatus.upstream.behind > 0 && (
-                  <span className="shrink-0">↓{activeStatus.upstream.behind}</span>
-                )}
-                {activeStatus.upstream.ahead > 0 && (
-                  <span className="shrink-0">↑{activeStatus.upstream.ahead}</span>
-                )}
-              </>
-            )}
-          </button>
+        {workspace.descriptor !== null && activeRecords.length > 0 && (
+          <span className="shrink-0" title={t('statusbar.repoSummaryHint')}>
+            {t('statusbar.repoSummary', { dirty: dirtyCount, total: activeRecords.length })}
+          </span>
         )}
         {workspace.lastError !== null && (
           <button
@@ -136,14 +117,8 @@ export function StatusBar(): JSX.Element {
           aria-pressed={graphActive}
           title={t('activity.graph')}
           aria-label={t('activity.graph')}
-          disabled={graphTarget === null}
-          onClick={() => {
-            if (graphTarget === null) return
-            const workspaceMode = graph.mode === 'workspace'
-            graph.openGraph(graphTarget)
-            // A timeline the user already lives in survives opening this tab.
-            if (workspaceMode) graph.setMode('workspace')
-          }}
+          disabled={!graphAvailable}
+          onClick={() => graph.openWorkspaceActivity()}
           className={`flex items-center gap-1 rounded px-1.5 py-0.5 hover:bg-ink/5 hover:text-ink disabled:opacity-40 ${
             graphActive ? 'bg-ink/5 text-ink' : ''
           }`}

@@ -305,6 +305,11 @@ const en = {
       copyPatch: 'Copy Hunk as Patch'
     }
   },
+  repoPicker: {
+    title: 'Choose a repository',
+    placeholder: 'Filter repositories…',
+    noResults: 'No matching repositories'
+  },
   quickPick: {
     placeholder: 'Go to repository…',
     noResults: 'No matching repositories'
@@ -1113,6 +1118,8 @@ const en = {
     degraded: 'Live updates are paused in some folders',
     detached: 'detached at {{sha}}',
     branchTitle: 'Switch branch',
+    repoSummary: '{{dirty}} of {{total}} changed',
+    repoSummaryHint: 'Repositories with local changes (archived repositories are not counted)',
     theme: 'Theme: {{theme}}',
     themeSystem: 'System',
     themeLight: 'Light',

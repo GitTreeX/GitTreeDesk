@@ -17,7 +17,6 @@ import { repoInfoOf, scmDiffSpec, useEditor } from '../contexts/editor'
 import { useExternalTools } from '../contexts/external-tools'
 import { useGraph } from '../contexts/graph'
 import { useOperations } from '../contexts/operations-context'
-import { useReposUi } from '../contexts/repos'
 import { useSettings } from '../contexts/settings'
 import { useTerminal } from '../contexts/terminal'
 import { useTreeUi, type ScmActions } from '../contexts/tree'
@@ -167,8 +166,7 @@ export function ScmView(): JSX.Element {
   const tree = useTreeUi()
   const editor = useEditor()
   const externalTools = useExternalTools()
-  const repoUi = useReposUi()
-  const operations = useOperations()
+    const operations = useOperations()
   const graph = useGraph()
   const terminal = useTerminal()
   const settings = useSettings()
@@ -689,9 +687,6 @@ export function ScmView(): JSX.Element {
 
   const onRowMouseDown = (event: MouseEvent<HTMLDivElement>, item: FlatItem): void => {
     if (event.button !== 0) return
-    if (item.section.record.gitDir.length > 0) {
-      repoUi.setActiveKey(item.section.record.gitDir)
-    }
     if (event.ctrlKey || event.metaKey) {
       setSelected((current) => {
         const next = new Set(current)
@@ -1095,10 +1090,7 @@ export function ScmView(): JSX.Element {
                     className={`max-w-[45%] min-w-0 shrink-0 truncate rounded bg-ink/5 px-1 font-mono text-[11px] hover:bg-ink/10 hover:text-ink ${
                       status?.head.detached === true ? 'text-warn' : 'text-muted'
                     }`}
-                    onClick={() => {
-                      if (section.record.gitDir.length > 0) repoUi.setActiveKey(section.record.gitDir)
-                      operations.openBranches(section.record)
-                    }}
+                    onClick={() => operations.openBranches(section.record)}
                   >
                     {branch}
                   </button>
@@ -1166,12 +1158,7 @@ export function ScmView(): JSX.Element {
                   title={t('menu.openGraph')}
                   aria-label={t('menu.openGraph')}
                   className="shrink-0 rounded p-0.5 text-muted hover:bg-ink/10 hover:text-ink"
-                  onClick={() => {
-                    if (section.record.gitDir.length > 0) {
-                      repoUi.setActiveKey(section.record.gitDir)
-                    }
-                    graph.openGraph(section.record)
-                  }}
+                  onClick={() => graph.openGraph(section.record)}
                 >
                   <GraphIcon className="size-3.5" />
                 </button>

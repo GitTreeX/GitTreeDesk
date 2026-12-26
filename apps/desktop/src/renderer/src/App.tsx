@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type DragEvent, type JSX } from 'react'
-import type { RepoRecord } from '@gitreedesk/shared'
+import { isRepoArchived, type RepoRecord } from '@gitreedesk/shared'
 import { api } from './api'
 import { createBuiltinCommands, type BuiltinContext } from './commands/builtin'
 import { AboutDialog } from './components/AboutDialog'
@@ -23,7 +23,7 @@ import { ExternalToolsProvider } from './contexts/external-tools'
 import { GraphProvider, useGraph } from './contexts/graph'
 import { OperationsProvider } from './contexts/operations'
 import { useOperations } from './contexts/operations-context'
-import { ReposUiProvider, useReposUi } from './contexts/repos'
+import { RepoPickerProvider, useRepoPicker } from './contexts/repo-picker'
 import { SettingsProvider, useSettings, type InitialSettings } from './contexts/settings'
 import { SubmodulesProvider, useSubmodules } from './contexts/submodules'
 import { TerminalProvider, useTerminal } from './contexts/terminal'
@@ -53,19 +53,19 @@ export function App({ initialSettings }: { initialSettings: InitialSettings }): 
             <TreeUiProvider>
               <EditorProvider>
                 <GraphProvider>
-                  <ReposUiProvider>
-                    <TerminalProvider>
-                      <ExternalToolsProvider>
-                        <SubmodulesProvider>
-                          <OperationsProvider>
-                            <UpdateProvider>
+                  <TerminalProvider>
+                    <ExternalToolsProvider>
+                      <SubmodulesProvider>
+                        <OperationsProvider>
+                          <UpdateProvider>
+                            <RepoPickerProvider>
                               <AppRoot />
-                            </UpdateProvider>
-                          </OperationsProvider>
-                        </SubmodulesProvider>
-                      </ExternalToolsProvider>
-                    </TerminalProvider>
-                  </ReposUiProvider>
+                            </RepoPickerProvider>
+                          </UpdateProvider>
+                        </OperationsProvider>
+                      </SubmodulesProvider>
+                    </ExternalToolsProvider>
+                  </TerminalProvider>
                 </GraphProvider>
               </EditorProvider>
             </TreeUiProvider>
@@ -83,7 +83,7 @@ function AppRoot(): JSX.Element {
   const layout = useShellLayout()
   const editor = useEditor()
   const graph = useGraph()
-  const repoUi = useReposUi()
+  const repoPicker = useRepoPicker()
   const operations = useOperations()
   const submodules = useSubmodules()
   const terminal = useTerminal()
@@ -98,26 +98,54 @@ function AppRoot(): JSX.Element {
 
   const builtinRef = useRef<BuiltinContext | null>(null)
 
-  // Fetch acts on the Repos-view selection; without one, on the active repo.
-  const fetchTargets = (): readonly RepoRecord[] => {
-    const selected = tree.reposActions.current?.selectedRecords() ?? []
-    if (selected.length > 0) return selected
-    return repoUi.activeRecord !== null ? [repoUi.activeRecord] : []
+  const eligibleRecords = (): RepoRecord[] => {
+    const records = workspace.descriptor?.records ?? []
+    return records.filter(
+      (record) =>
+        record.gitDir.length > 0 && !isRepoArchived(workspace.descriptor?.config, record.relPath)
+    )
   }
 
-  const syncTarget = (): { record: RepoRecord; branch: string; hasUpstream: boolean } | null => {
-    const record = repoUi.activeRecord
+  // Global Git commands carry no implicit current checkout: a single candidate runs
+  // directly, otherwise the user picks the target repository for this action.
+  const pickTarget = async (
+    filter?: (record: RepoRecord) => boolean
+  ): Promise<RepoRecord | null> => {
+    const candidates = eligibleRecords().filter((record) => filter === undefined || filter(record))
+    if (candidates.length === 0) return null
+    if (candidates.length === 1) return candidates[0] ?? null
+    return repoPicker.pickRepository(filter === undefined ? undefined : { filter })
+  }
+
+  const withRepo = (
+    task: (record: RepoRecord) => void | Promise<void>,
+    filter?: (record: RepoRecord) => boolean
+  ): void => {
+    void pickTarget(filter).then(async (record) => {
+      if (record !== null) await task(record)
+    })
+  }
+
+  const resolveSyncTarget = async (
+    record: RepoRecord
+  ): Promise<{ record: RepoRecord; branch: string; hasUpstream: boolean } | null> => {
     if (record === null || record.kind === 'bare' || record.gitDir.length === 0) return null
-    const status = workspace.statuses.get(record.gitDir)?.status ?? null
-    const branch = status?.head.ref ?? null
-    if (status === null || branch === null) return null
+    let status = workspace.statuses.get(record.gitDir)?.status ?? null
+    if (status === null) {
+      try {
+        status = (await api.invoke('git:status', { gitDir: record.gitDir, refresh: true })).status
+      } catch {
+        return null
+      }
+    }
+    const branch = status.head.ref
+    if (branch === null) return null
     return { record, branch, hasUpstream: status.upstream !== null }
   }
 
-  const withActiveRecord = (task: (record: RepoRecord) => void): void => {
-    const record = repoUi.activeRecord
-    if (record !== null) task(record)
-  }
+  const nonBare = (record: RepoRecord): boolean => record.kind !== 'bare'
+  const hasSubmodules = (record: RepoRecord): boolean =>
+    (submodules.submodulesFor(record)?.length ?? 0) > 0
 
   builtinRef.current = {
     openFolder: () => {
@@ -203,50 +231,49 @@ function AppRoot(): JSX.Element {
     editorNavigateForward: () => editor.navigateForward(),
     commitCanRun: () => tree.commitActions.current?.canCommit() ?? false,
     commitStaged: () => tree.commitActions.current?.commit(),
-    gitBranches: () => withActiveRecord((record) => operations.openBranches(record)),
-    gitCreateBranch: () => withActiveRecord((record) => operations.openCreateBranch(record)),
-    gitOpenGraph: () => withActiveRecord((record) => graph.openGraph(record)),
-    gitOpenWorkspaceActivity: () =>
-      withActiveRecord((record) => {
-        graph.openGraph(record)
-        graph.setMode('workspace')
-      }),
-    gitMergeInto: () => withActiveRecord((record) => operations.openBranches(record)),
-    gitRebaseCurrent: () => withActiveRecord((record) => operations.openBranches(record)),
-    gitFetch: () => operations.fetchRepos(fetchTargets()),
+    gitBranches: () => withRepo((record) => operations.openBranches(record), nonBare),
+    gitCreateBranch: () => withRepo((record) => operations.openCreateBranch(record), nonBare),
+    gitOpenGraph: () => withRepo((record) => graph.openGraph(record)),
+    gitOpenWorkspaceActivity: () => graph.openWorkspaceActivity(),
+    gitMergeInto: () => withRepo((record) => operations.openBranches(record), nonBare),
+    gitRebaseCurrent: () => withRepo((record) => operations.openBranches(record), nonBare),
+    gitFetch: () => {
+      const selected = tree.reposActions.current?.selectedRecords() ?? []
+      if (selected.length > 0) {
+        operations.fetchRepos(selected)
+        return
+      }
+      withRepo((record) => operations.fetchRepos([record]))
+    },
     gitFetchAll: () => operations.fetchRepos(workspace.descriptor?.records ?? []),
     gitPull: () => {
-      const target = syncTarget()
-      if (target !== null) operations.pullRepos([target.record])
+      withRepo(async (record) => {
+        const target = await resolveSyncTarget(record)
+        if (target !== null) operations.pullRepos([target.record])
+      }, nonBare)
     },
     gitPush: () => {
-      const target = syncTarget()
-      if (target !== null) {
-        operations.pushBranch(target.record, target.branch, { hasUpstream: target.hasUpstream })
-      }
+      withRepo(async (record) => {
+        const target = await resolveSyncTarget(record)
+        if (target !== null) {
+          operations.pushBranch(target.record, target.branch, { hasUpstream: target.hasUpstream })
+        }
+      }, nonBare)
     },
-    gitRemotes: () => withActiveRecord((record) => operations.openRemotes(record)),
-    gitTags: () => withActiveRecord((record) => operations.openTags(record)),
-    gitStashCreate: () => withActiveRecord((record) => operations.openStashCreate(record)),
-    gitStashes: () => withActiveRecord((record) => operations.openStashes(record)),
-    gitRestoreBackup: () => withActiveRecord((record) => operations.openBackupRestore(record)),
-    gitNewWorktree: () => withActiveRecord((record) => operations.openCreateWorktree(record)),
-    gitUpdateSubmodules: () => withActiveRecord((record) => operations.updateSubmodules(record)),
-    gitHasTarget: () => repoUi.activeRecord !== null,
+    gitRemotes: () => withRepo((record) => operations.openRemotes(record)),
+    gitTags: () => withRepo((record) => operations.openTags(record)),
+    gitStashCreate: () => withRepo((record) => operations.openStashCreate(record), nonBare),
+    gitStashes: () => withRepo((record) => operations.openStashes(record), nonBare),
+    gitRestoreBackup: () => withRepo((record) => operations.openBackupRestore(record)),
+    gitNewWorktree: () => withRepo((record) => operations.openCreateWorktree(record), nonBare),
+    gitUpdateSubmodules: () =>
+      withRepo((record) => operations.updateSubmodules(record), hasSubmodules),
+    gitHasTarget: () => eligibleRecords().length > 0,
     gitHasRepos: () => (workspace.descriptor?.records.length ?? 0) > 0,
-    gitHasGraph: () => {
-      const record = repoUi.activeRecord
-      return record !== null && record.gitDir.length > 0
-    },
-    gitHasSubmodules: () => {
-      const record = repoUi.activeRecord
-      return record !== null && (submodules.submodulesFor(record)?.length ?? 0) > 0
-    },
-    gitCanSync: () => syncTarget() !== null,
-    gitHasWorktree: () => {
-      const record = repoUi.activeRecord
-      return record !== null && record.kind !== 'bare' && record.gitDir.length > 0
-    },
+    gitHasGraph: () => eligibleRecords().some((record) => record.gitDir.length > 0),
+    gitHasSubmodules: () => eligibleRecords().some((record) => hasSubmodules(record)),
+    gitCanSync: () => eligibleRecords().some((record) => nonBare(record)),
+    gitHasWorktree: () => eligibleRecords().some((record) => nonBare(record)),
     toggleOutput: () => operations.setOutputOpen(!operations.outputOpen),
     toggleTerminal: () => terminal.toggle(),
     newTerminal: () => {

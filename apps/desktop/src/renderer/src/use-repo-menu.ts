@@ -4,7 +4,6 @@ import { api } from './api'
 import { useGraph } from './contexts/graph'
 import { useExternalTools } from './contexts/external-tools'
 import { useOperations } from './contexts/operations-context'
-import { useReposUi } from './contexts/repos'
 import { useSubmodules } from './contexts/submodules'
 import { useTerminal } from './contexts/terminal'
 import { useTreeUi } from './contexts/tree'
@@ -33,7 +32,6 @@ export function useRepoMenu(): (
 ) => ContextMenuItem[] {
   const { t } = useTranslation()
   const { descriptor, statuses } = useWorkspace()
-  const repoUi = useReposUi()
   const operations = useOperations()
   const graph = useGraph()
   const externalTools = useExternalTools()
@@ -112,10 +110,7 @@ export function useRepoMenu(): (
             },
             {
               label: t('menu.openAsRepository'),
-              onSelect: () => {
-                if (record.gitDir.length > 0) repoUi.setActiveKey(record.gitDir)
-                tree.requestRepoFocus(record.path)
-              }
+              onSelect: () => tree.requestRepoFocus(record.path)
             }
           ]
         : []
@@ -125,28 +120,19 @@ export function useRepoMenu(): (
       {
         label: t('menu.checkoutBranch'),
         disabled: !canTarget || record.kind === 'bare',
-        onSelect: () => {
-          repoUi.setActiveKey(record.gitDir)
-          operations.openBranches(record)
-        }
+        onSelect: () => operations.openBranches(record)
       },
       {
         label: t('menu.createBranch'),
         disabled: !canTarget || record.kind === 'bare',
-        onSelect: () => {
-          repoUi.setActiveKey(record.gitDir)
-          operations.openCreateBranch(record)
-        }
+        onSelect: () => operations.openCreateBranch(record)
       },
       ...(includeGraph
         ? [
             {
               label: t('menu.openGraph'),
               disabled: !canTarget,
-              onSelect: () => {
-                repoUi.setActiveKey(record.gitDir)
-                graph.openGraph(record)
-              }
+              onSelect: () => graph.openGraph(record)
             }
           ]
         : []),
@@ -180,10 +166,7 @@ export function useRepoMenu(): (
         label: t('menu.addSubmodule'),
         divider: submoduleItems.length === 0,
         disabled: !canTarget || record.kind === 'bare',
-        onSelect: () => {
-          repoUi.setActiveKey(record.gitDir)
-          operations.openAddSubmodule(record)
-        }
+        onSelect: () => operations.openAddSubmodule(record)
       },
       {
         label: t('menu.updateSubmodules'),
@@ -200,52 +183,34 @@ export function useRepoMenu(): (
         label: t('menu.remotes'),
         divider: true,
         disabled: !canTarget,
-        onSelect: () => {
-          repoUi.setActiveKey(record.gitDir)
-          operations.openRemotes(record)
-        }
+        onSelect: () => operations.openRemotes(record)
       },
       {
         label: t('menu.tags'),
         disabled: !canTarget,
-        onSelect: () => {
-          repoUi.setActiveKey(record.gitDir)
-          operations.openTags(record)
-        }
+        onSelect: () => operations.openTags(record)
       },
       {
         label: t('menu.stashCreate'),
         disabled: !canTarget || record.kind === 'bare',
-        onSelect: () => {
-          repoUi.setActiveKey(record.gitDir)
-          operations.openStashCreate(record)
-        }
+        onSelect: () => operations.openStashCreate(record)
       },
       {
         label: t('menu.stashes'),
         disabled: !canTarget || record.kind === 'bare',
-        onSelect: () => {
-          repoUi.setActiveKey(record.gitDir)
-          operations.openStashes(record)
-        }
+        onSelect: () => operations.openStashes(record)
       },
       {
         label: t('menu.restoreBackup'),
         disabled: !canTarget,
-        onSelect: () => {
-          repoUi.setActiveKey(record.gitDir)
-          operations.openBackupRestore(record)
-        }
+        onSelect: () => operations.openBackupRestore(record)
       },
       // Worktrees.
       {
         label: t('menu.newWorktree'),
         divider: true,
         disabled: !canTarget || record.kind === 'bare',
-        onSelect: () => {
-          repoUi.setActiveKey(record.gitDir)
-          operations.openCreateWorktree(record)
-        }
+        onSelect: () => operations.openCreateWorktree(record)
       },
       {
         label: t('menu.removeWorktree'),

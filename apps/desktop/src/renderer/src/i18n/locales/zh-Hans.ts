@@ -306,6 +306,11 @@ export const zhHansResource: TranslationResource = {
       copyPatch: '复制片段为补丁'
     }
   },
+  repoPicker: {
+    title: '选择仓库',
+    placeholder: '筛选仓库…',
+    noResults: '没有匹配的仓库'
+  },
   quickPick: {
     placeholder: '跳转到仓库…',
     noResults: '没有匹配的仓库'
@@ -1096,6 +1101,8 @@ export const zhHansResource: TranslationResource = {
     degraded: '部分文件夹的实时更新已暂停',
     detached: '游离 HEAD {{sha}}',
     branchTitle: '切换分支',
+    repoSummary: '{{total}} 个仓库中 {{dirty}} 个有改动',
+    repoSummaryHint: '存在本地改动的仓库数（已归档仓库不计入）',
     theme: '主题：{{theme}}',
     themeSystem: '跟随系统',
     themeLight: '浅色',

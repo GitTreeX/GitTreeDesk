@@ -148,6 +148,8 @@ interface GraphContextValue {
   slices: ReadonlyMap<string, GraphSlice>
   /** Opens (or activates) the graph tab of a checkout and starts its first load. */
   openGraph: (record: RepoRecord) => void
+  /** Opens the merged workspace timeline without choosing a specific repository. */
+  openWorkspaceActivity: () => void
   /** Applies a filter change and reloads from the first page. */
   setFilters: (gitDir: string, update: Partial<GraphFilters>) => void
   resetFilters: (gitDir: string) => void
@@ -576,10 +578,26 @@ export function GraphProvider({ children }: { children: ReactNode }): JSX.Elemen
     [editor, ensure, setMode]
   )
 
+  const openWorkspaceActivity = useCallback((): void => {
+    const records = workspace.descriptor?.records ?? []
+    // A graph tab still carries a checkout identity even though workspace mode swaps
+    // its body for the merged timeline; reuse an existing graph tab when possible.
+    const host =
+      records.find((record) => record.gitDir.length > 0 && editor.tabs.some((tab) => tab.kind === 'graph' && tab.repo.gitDir === record.gitDir)) ??
+      records.find((record) => record.gitDir.length > 0 && record.kind !== 'worktree' && record.kind !== 'bare') ??
+      records.find((record) => record.gitDir.length > 0)
+    if (host !== undefined) {
+      ensure(host.gitDir)
+      editor.openGraph(repoInfoOf(host))
+    }
+    setMode('workspace')
+  }, [editor, ensure, setMode, workspace.descriptor])
+
   const value = useMemo(
     () => ({
       slices,
       openGraph,
+      openWorkspaceActivity,
       setFilters,
       resetFilters,
       reload,
@@ -596,6 +614,7 @@ export function GraphProvider({ children }: { children: ReactNode }): JSX.Elemen
     [
       slices,
       openGraph,
+      openWorkspaceActivity,
       setFilters,
       resetFilters,
       reload,

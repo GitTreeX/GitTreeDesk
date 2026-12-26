@@ -4,7 +4,6 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import { filterStatusByIgnored, type RepoRecord, type RepoStatus } from '@gitreedesk/shared'
 import { isEditableTarget } from '../commands/keybinding'
 import { useOperations } from '../contexts/operations-context'
-import { useReposUi } from '../contexts/repos'
 import { useSettings } from '../contexts/settings'
 import { useSubmodules } from '../contexts/submodules'
 import { HighlightText } from './HighlightText'
@@ -43,8 +42,7 @@ export function ReposView({
   const { t } = useTranslation()
   const { descriptor, statuses, focusRepos } = useWorkspace()
   const tree = useTreeUi()
-  const repoUi = useReposUi()
-  const operations = useOperations()
+    const operations = useOperations()
   const settings = useSettings()
   const rowHeight = rowHeightFor(settings.density)
   const { submodulesFor } = useSubmodules()
@@ -302,7 +300,6 @@ export function ReposView({
 
   const onRowMouseDown = (event: MouseEvent<HTMLDivElement>, node: RepoNode): void => {
     const key = node.key
-    if (node.record.gitDir.length > 0) repoUi.setActiveKey(node.record.gitDir)
     if (event.ctrlKey || event.metaKey) {
       setSelected((current) => {
         const next = new Set(current)
@@ -496,7 +493,6 @@ export function ReposView({
                   event.preventDefault()
                   setCursorKey(node.key)
                   if (!selected.has(node.key)) setSelected(new Set([node.key]))
-                  if (record.gitDir.length > 0) repoUi.setActiveKey(record.gitDir)
                   setMenu({ x: event.clientX, y: event.clientY, node })
                 }}
               >
@@ -554,7 +550,6 @@ export function ReposView({
                     event.stopPropagation()
                     setCursorKey(node.key)
                     if (!selected.has(node.key)) setSelected(new Set([node.key]))
-                    if (record.gitDir.length > 0) repoUi.setActiveKey(record.gitDir)
                     const rect = event.currentTarget.getBoundingClientRect()
                     setMenu({ x: rect.left, y: rect.bottom, node })
                   }}

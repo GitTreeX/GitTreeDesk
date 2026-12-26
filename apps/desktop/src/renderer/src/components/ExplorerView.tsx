@@ -25,7 +25,6 @@ import { isEditableTarget } from '../commands/keybinding'
 import { repoInfoOf, useEditor, baseName } from '../contexts/editor'
 import { useExternalTools } from '../contexts/external-tools'
 import { useGraph } from '../contexts/graph'
-import { useReposUi } from '../contexts/repos'
 import { useSettings } from '../contexts/settings'
 import { useTerminal } from '../contexts/terminal'
 import { useTreeUi } from '../contexts/tree'
@@ -126,8 +125,7 @@ export function ExplorerView({
   const terminal = useTerminal()
   const settings = useSettings()
   const graph = useGraph()
-  const repoUi = useReposUi()
-  const rowHeight = rowHeightFor(settings.density)
+    const rowHeight = rowHeightFor(settings.density)
   const root = descriptor?.root ?? ''
   /** Finder-style rename key on macOS; F2 elsewhere. */
   const renameKey = api.platform === 'darwin' ? 'Enter' : 'F2'
@@ -750,10 +748,7 @@ export function ExplorerView({
         {
           label: t('menu.openGraph'),
           divider: true,
-          onSelect: () => {
-            repoUi.setActiveKey(repo.gitDir)
-            graph.openGraph(repo)
-          }
+          onSelect: () => graph.openGraph(repo)
         },
         ...(archived
           ? [
