@@ -1063,7 +1063,12 @@ const en = {
     pasteWarningOne: 'Paste this line? It is sent to the terminal exactly as copied.',
     pasteAction: 'Paste',
     attachFailed: 'This terminal session is no longer available.',
-    empty: 'No terminals yet — open one with + or Ctrl+`'
+    empty: 'No terminals yet — open one with + or Ctrl+`',
+    layoutTree: 'Group terminals in a folder tree',
+    layoutTabs: 'Show terminals as tabs',
+    treeLabel: 'Terminals grouped by folder',
+    toggleDir: 'Expand or collapse folder',
+    sessionCount: '{{count}} terminals'
   },
   errors: {
     authRequired: 'Authentication required for {{remote}}',

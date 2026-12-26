@@ -4,6 +4,14 @@ import type { TerminalResolutionInfo, TerminalSessionInfo } from '@gitreedesk/sh
 export const DEFAULT_SCROLLBACK = 5_000
 const MAX_SCROLLBACK = 200_000
 
+/** How the terminal panel's sessions are listed: classic tabs or grouped by working directory. */
+export type TerminalLayout = 'tabs' | 'tree'
+export const DEFAULT_TERMINAL_LAYOUT: TerminalLayout = 'tree'
+
+export function sanitizeTerminalLayout(stored: unknown): TerminalLayout | null {
+  return stored === 'tabs' || stored === 'tree' ? stored : null
+}
+
 export const DEFAULT_PANEL_HEIGHT = 240
 export const MIN_PANEL_HEIGHT = 120
 export const MAX_PANEL_HEIGHT = 800

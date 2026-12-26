@@ -1,12 +1,44 @@
-import { useCallback, useState, type JSX, type PointerEvent as ReactPointerEvent } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type JSX,
+  type PointerEvent as ReactPointerEvent
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import { useTerminal } from '../contexts/terminal'
 import { useWorkspace } from '../contexts/workspace'
-import { clampPanelHeight, DEFAULT_PANEL_HEIGHT, sanitizePanelHeight, sessionLabel } from '../lib/terminal'
+import {
+  clampPanelHeight,
+  DEFAULT_PANEL_HEIGHT,
+  DEFAULT_TERMINAL_LAYOUT,
+  sanitizePanelHeight,
+  sanitizeTerminalLayout,
+  sessionLabel,
+  type TerminalLayout
+} from '../lib/terminal'
+import { buildTerminalTree, terminalDirAncestors, type TerminalDirNode } from '../lib/terminal-tree'
 import { useUiState } from '../use-ui-state'
 import { ContextMenu, type ContextMenuItem } from './ContextMenu'
-import { ChevronDownIcon, PlusIcon, TerminalIcon, XIcon } from './icons'
+import { FileTypeIcon } from './FileTypeIcon'
+import {
+  ChevronDownIcon,
+  ChevronRightIcon,
+  ListIcon,
+  PlusIcon,
+  TerminalIcon,
+  TreeIcon,
+  XIcon
+} from './icons'
 import { TerminalView } from './TerminalView'
+
+const NO_COLLAPSED_DIRS: readonly string[] = []
+
+function sanitizeCollapsedDirs(stored: unknown): string[] | null {
+  if (!Array.isArray(stored)) return null
+  return stored.filter((entry): entry is string => typeof entry === 'string')
+}
 
 export function TerminalPanel(): JSX.Element | null {
   const { t } = useTranslation()
@@ -19,6 +51,30 @@ export function TerminalPanel(): JSX.Element | null {
   )
   const [dragHeight, setDragHeight] = useState<number | null>(null)
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
+  const [layout, setLayout] = useUiState<TerminalLayout>(
+    'terminal.layout',
+    DEFAULT_TERMINAL_LAYOUT,
+    sanitizeTerminalLayout
+  )
+  const [collapsedDirs, setCollapsedDirs] = useUiState<string[]>(
+    'terminal.collapsedDirs',
+    [...NO_COLLAPSED_DIRS],
+    sanitizeCollapsedDirs
+  )
+  const rootPath = workspace.descriptor?.root ?? null
+  const tree = useMemo(
+    () => buildTerminalTree(terminal.sessions, rootPath),
+    [terminal.sessions, rootPath]
+  )
+
+  // Keep the active session's folder branch visible when it is chosen from outside the tree.
+  useEffect(() => {
+    if (layout !== 'tree' || terminal.activeSession === null) return
+    const needed = terminalDirAncestors(terminal.activeSession.cwd, rootPath)
+    const missing = needed.filter((path) => collapsedDirs.includes(path))
+    if (missing.length === 0) return
+    setCollapsedDirs(collapsedDirs.filter((path) => !missing.includes(path)))
+  }, [layout, terminal.activeSession, rootPath, collapsedDirs, setCollapsedDirs])
 
   const onHandlePointerDown = useCallback(
     (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -47,6 +103,104 @@ export function TerminalPanel(): JSX.Element | null {
   const height = dragHeight ?? storedHeight
   const trusted = workspace.descriptor?.trusted === true
   const resolution = terminal.resolution
+
+  const toggleDir = (path: string): void => {
+    setCollapsedDirs(
+      collapsedDirs.includes(path)
+        ? collapsedDirs.filter((entry) => entry !== path)
+        : [...collapsedDirs, path]
+    )
+  }
+
+  const renderDirNode = (node: TerminalDirNode, depth: number): JSX.Element => {
+    const expanded = !collapsedDirs.includes(node.path)
+    return (
+      <div key={node.path}>
+        <div
+          className="flex h-6 items-center pr-1 text-xs text-muted hover:text-ink"
+          style={{ paddingLeft: 6 + depth * 14 }}
+        >
+          <button
+            type="button"
+            aria-expanded={expanded}
+            title={`${t('terminal.toggleDir')} · ${node.path}`}
+            className="flex min-w-0 flex-1 items-center gap-1 rounded px-1 py-0.5 text-left hover:bg-ink/5"
+            onClick={() => toggleDir(node.path)}
+          >
+            <ChevronRightIcon className={`size-3 shrink-0 ${expanded ? 'rotate-90' : ''}`} />
+            <FileTypeIcon
+              name={node.name}
+              isDir
+              expanded={expanded}
+              className="size-3.5"
+            />
+            <span className="min-w-0 flex-1 truncate text-ink">{node.name}</span>
+            <span
+              title={t('terminal.sessionCount', { count: node.total })}
+              className="shrink-0 rounded-full bg-ink/10 px-1.5 text-[10px] leading-4 text-muted tabular-nums"
+            >
+              {node.total}
+            </span>
+          </button>
+        </div>
+        {expanded && (
+          <>
+            {node.dirs.map((child) => renderDirNode(child, depth + 1))}
+            {node.sessions.map((session) => renderTreeSession(session, depth + 1))}
+          </>
+        )}
+      </div>
+    )
+  }
+
+  const renderTreeSession = (
+    session: (typeof terminal.sessions)[number],
+    depth: number
+  ): JSX.Element => {
+    const active = session.id === terminal.activeId
+    return (
+      <div
+        key={session.id}
+        role="treeitem"
+        aria-selected={active}
+        title={`${session.profileName} · ${session.cwd}`}
+        className={`group flex h-6 cursor-default items-center gap-1.5 pr-1 text-xs select-none ${
+          active ? 'bg-accent/10 text-ink' : 'text-muted hover:bg-ink/5 hover:text-ink'
+        }`}
+        style={{ paddingLeft: 6 + depth * 14 + 13 }}
+        onClick={() => terminal.activate(session.id)}
+        onAuxClick={(event) => {
+          if (event.button === 1) terminal.closeSession(session.id)
+        }}
+      >
+        {session.color !== null ? (
+          <span
+            aria-hidden="true"
+            className="size-2 shrink-0 rounded-full"
+            style={{ backgroundColor: session.color }}
+          />
+        ) : (
+          <TerminalIcon className="size-3 shrink-0 text-muted" />
+        )}
+        <span className={`min-w-0 flex-1 truncate ${session.running ? '' : 'opacity-60'}`}>
+          {session.icon !== null ? `${session.icon} ` : ''}
+          {sessionLabel(session)}
+        </span>
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-label={t('tabs.close')}
+          className="shrink-0 rounded p-0.5 invisible hover:bg-ink/10 hover:text-ink group-hover:visible"
+          onClick={(event) => {
+            event.stopPropagation()
+            terminal.closeSession(session.id)
+          }}
+        >
+          <XIcon className="size-3" />
+        </button>
+      </div>
+    )
+  }
 
   const menuItems: ContextMenuItem[] = []
   if (resolution !== null) {
@@ -94,51 +248,87 @@ export function TerminalPanel(): JSX.Element | null {
         onPointerDown={onHandlePointerDown}
       />
       <header className="flex h-8 shrink-0 items-stretch border-b border-line">
-        <div role="tablist" className="flex min-w-0 flex-1 items-stretch overflow-x-auto">
-          {terminal.sessions.map((session) => {
-            const active = session.id === terminal.activeId
-            return (
-              <div
-                key={session.id}
-                role="tab"
-                aria-selected={active}
-                title={`${session.profileName} · ${session.cwd}`}
-                className={`group flex max-w-48 shrink-0 cursor-default items-center gap-1.5 border-r border-line px-2 text-xs select-none ${
-                  active ? 'bg-canvas text-ink' : 'text-muted hover:bg-ink/5 hover:text-ink'
-                }`}
-                onClick={() => terminal.activate(session.id)}
-                onAuxClick={(event) => {
-                  if (event.button === 1) terminal.closeSession(session.id)
-                }}
-              >
-                {session.color !== null && (
-                  <span
-                    aria-hidden="true"
-                    className="size-2 shrink-0 rounded-full"
-                    style={{ backgroundColor: session.color }}
-                  />
-                )}
-                <span className={`min-w-0 truncate ${session.running ? '' : 'opacity-60'}`}>
-                  {session.icon !== null ? `${session.icon} ` : ''}
-                  {sessionLabel(session)}
-                </span>
-                <button
-                  type="button"
-                  tabIndex={-1}
-                  aria-label={t('tabs.close')}
-                  className="shrink-0 rounded p-0.5 invisible hover:bg-ink/10 hover:text-ink group-hover:visible"
-                  onClick={(event) => {
-                    event.stopPropagation()
-                    terminal.closeSession(session.id)
+        {layout === 'tabs' ? (
+          <div role="tablist" className="flex min-w-0 flex-1 items-stretch overflow-x-auto">
+            {terminal.sessions.map((session) => {
+              const active = session.id === terminal.activeId
+              return (
+                <div
+                  key={session.id}
+                  role="tab"
+                  aria-selected={active}
+                  title={`${session.profileName} · ${session.cwd}`}
+                  className={`group flex max-w-48 shrink-0 cursor-default items-center gap-1.5 border-r border-line px-2 text-xs select-none ${
+                    active ? 'bg-canvas text-ink' : 'text-muted hover:bg-ink/5 hover:text-ink'
+                  }`}
+                  onClick={() => terminal.activate(session.id)}
+                  onAuxClick={(event) => {
+                    if (event.button === 1) terminal.closeSession(session.id)
                   }}
                 >
-                  <XIcon className="size-3" />
-                </button>
-              </div>
-            )
-          })}
-        </div>
+                  {session.color !== null && (
+                    <span
+                      aria-hidden="true"
+                      className="size-2 shrink-0 rounded-full"
+                      style={{ backgroundColor: session.color }}
+                    />
+                  )}
+                  <span className={`min-w-0 truncate ${session.running ? '' : 'opacity-60'}`}>
+                    {session.icon !== null ? `${session.icon} ` : ''}
+                    {sessionLabel(session)}
+                  </span>
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    aria-label={t('tabs.close')}
+                    className="shrink-0 rounded p-0.5 invisible hover:bg-ink/10 hover:text-ink group-hover:visible"
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      terminal.closeSession(session.id)
+                    }}
+                  >
+                    <XIcon className="size-3" />
+                  </button>
+                </div>
+              )
+            })}
+          </div>
+        ) : (
+          <div className="flex min-w-0 flex-1 items-center gap-2 px-2 text-xs">
+            <TerminalIcon className="size-3.5 shrink-0 text-muted" />
+            {terminal.activeSession !== null ? (
+              <>
+                <span
+                  title={sessionLabel(terminal.activeSession)}
+                  className={`max-w-[40%] shrink-0 truncate ${
+                    terminal.activeSession.running ? 'text-ink' : 'text-muted opacity-60'
+                  }`}
+                >
+                  {terminal.activeSession.icon !== null ? `${terminal.activeSession.icon} ` : ''}
+                  {sessionLabel(terminal.activeSession)}
+                </span>
+                <span
+                  title={terminal.activeSession.cwd}
+                  className="min-w-0 truncate font-mono text-[11px] text-muted"
+                >
+                  {terminal.activeSession.cwd}
+                </span>
+              </>
+            ) : (
+              <span className="truncate text-muted">{t('terminal.title')}</span>
+            )}
+          </div>
+        )}
         <div className="flex shrink-0 items-center gap-1 border-l border-line px-1.5">
+          <button
+            type="button"
+            aria-label={layout === 'tree' ? t('terminal.layoutTabs') : t('terminal.layoutTree')}
+            title={layout === 'tree' ? t('terminal.layoutTabs') : t('terminal.layoutTree')}
+            className="rounded p-1 text-muted hover:bg-ink/5 hover:text-ink"
+            onClick={() => setLayout(layout === 'tree' ? 'tabs' : 'tree')}
+          >
+            {layout === 'tree' ? <TreeIcon className="size-3.5" /> : <ListIcon className="size-3.5" />}
+          </button>
           <button
             type="button"
             aria-label={t('terminal.new')}
@@ -172,26 +362,39 @@ export function TerminalPanel(): JSX.Element | null {
         </div>
       </header>
 
-      <div className="relative min-h-0 flex-1">
-        {terminal.sessions.map((session) => {
-          const active = session.id === terminal.activeId
-          return (
+      <div className="flex min-h-0 flex-1">
+        {layout === 'tree' && terminal.sessions.length > 0 && (
+          <aside className="flex w-56 shrink-0 flex-col border-r border-line">
             <div
-              key={session.id}
-              data-terminal-id={session.id}
-              data-active={active ? 'true' : undefined}
-              className={active ? 'absolute inset-0' : 'hidden'}
+              role="tree"
+              aria-label={t('terminal.treeLabel')}
+              className="min-h-0 flex-1 overflow-auto py-1"
             >
-              <TerminalView session={session} active={active} />
+              {tree.map((node) => renderDirNode(node, 0))}
             </div>
-          )
-        })}
-        {terminal.sessions.length === 0 && (
-          <div className="flex h-full items-center justify-center gap-2 text-xs text-muted">
-            <TerminalIcon className="size-4" />
-            {t('terminal.empty')}
-          </div>
+          </aside>
         )}
+        <div className="relative min-h-0 min-w-0 flex-1">
+          {terminal.sessions.map((session) => {
+            const active = session.id === terminal.activeId
+            return (
+              <div
+                key={session.id}
+                data-terminal-id={session.id}
+                data-active={active ? 'true' : undefined}
+                className={active ? 'absolute inset-0' : 'hidden'}
+              >
+                <TerminalView session={session} active={active} />
+              </div>
+            )
+          })}
+          {terminal.sessions.length === 0 && (
+            <div className="flex h-full items-center justify-center gap-2 text-xs text-muted">
+              <TerminalIcon className="size-4" />
+              {t('terminal.empty')}
+            </div>
+          )}
+        </div>
       </div>
 
       {menu !== null && (

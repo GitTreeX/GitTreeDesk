@@ -1046,7 +1046,12 @@ export const zhHansResource: TranslationResource = {
     pasteWarningOne: '粘贴这一行到终端？将按复制时的原样发送。',
     pasteAction: '粘贴',
     attachFailed: '该终端会话已不可用。',
-    empty: '还没有终端 — 使用 + 或 Ctrl+` 打开一个'
+    empty: '还没有终端 — 使用 + 或 Ctrl+` 打开一个',
+    layoutTree: '按目录树展示终端',
+    layoutTabs: '按标签页展示终端',
+    treeLabel: '按所在目录分组的终端',
+    toggleDir: '展开或折叠目录',
+    sessionCount: '{{count}} 个终端'
   },
   errors: {
     authRequired: '需要向 {{remote}} 进行身份验证',
