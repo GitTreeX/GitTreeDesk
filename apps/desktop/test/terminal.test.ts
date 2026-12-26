@@ -14,6 +14,7 @@ function session(overrides: Partial<TerminalSessionInfo>): TerminalSessionInfo {
   return {
     id: 's1',
     cwd: 'C:/work/app',
+    title: '',
     profileId: 'pwsh',
     profileName: 'PowerShell',
     icon: null,
@@ -50,7 +51,12 @@ function resolution(overrides: Partial<TerminalResolutionInfo>): TerminalResolut
 }
 
 describe('sessionLabel', () => {
-  it('prefers the quick command name', () => {
+  it('prefers the editable terminal title', () => {
+    expect(sessionLabel(session({ title: 'Terminal 2' }))).toBe('Terminal 2')
+    expect(sessionLabel(session({ title: 'Build', quickName: 'pnpm dev' }))).toBe('Build')
+  })
+
+  it('prefers the quick command name when there is no title', () => {
     expect(sessionLabel(session({ quickName: 'pnpm dev' }))).toBe('pnpm dev')
   })
 

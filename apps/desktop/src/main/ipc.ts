@@ -277,6 +277,7 @@ function createHandlers(
     'terminal:attach': (request) => terminals.attach(request),
     'terminal:write': (request) => terminals.write(request),
     'terminal:resize': (request) => terminals.resize(request),
+    'terminal:rename': (request) => terminals.rename(request),
     'terminal:kill': (request) => terminals.kill(request),
     'terminal:dispose': (request) => terminals.disposeSession(request),
     'fs:readDir': (request) => service.readDir(request.path),

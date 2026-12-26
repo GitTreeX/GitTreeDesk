@@ -15,6 +15,7 @@ import type {
   TerminalSessionCreateResponse,
   TerminalWriteRequest,
   TerminalResizeRequest,
+  TerminalRenameRequest,
   TerminalHostFrame,
   TerminalClientFrame
 } from '@gitreedesk/shared'
@@ -122,6 +123,8 @@ interface StartSessionInput {
   icon: string | null
   color: string | null
   quickName: string | null
+  /** Display title; interactive shells default to `Terminal N`. */
+  title: string
 }
 
 const DEFAULT_CREATE_TIMEOUT_MS = 10_000
@@ -147,6 +150,7 @@ export class TerminalService {
   readonly #createTimeoutMs: number
   readonly #sessions = new Map<string, SessionEntry>()
   readonly #pendingCreates = new Map<string, PendingCreate>()
+  #terminalCounter = 0
   #detecting: Promise<TerminalProfileInfo[]> | null = null
   #gitRoot: Promise<string | null> | null = null
   #child: TerminalHostChild | null = null
@@ -209,7 +213,8 @@ export class TerminalService {
       profileName: profile.name,
       icon: profile.icon,
       color: profile.color,
-      quickName: null
+      quickName: null,
+      title: `Terminal ${++this.#terminalCounter}`
     })
     return { session }
   }
@@ -242,7 +247,8 @@ export class TerminalService {
       profileName: command.name,
       icon: null,
       color: null,
-      quickName: command.name
+      quickName: command.name,
+      title: command.name
     })
     return { session }
   }
@@ -285,7 +291,8 @@ export class TerminalService {
       profileName: input.name,
       icon: null,
       color: null,
-      quickName: input.name
+      quickName: input.name,
+      title: input.name
     })
     return { session }
   }
@@ -330,6 +337,15 @@ export class TerminalService {
     if (entry === undefined || entry.port === null) return null
     const frame: TerminalClientFrame = { t: 'resize', cols: request.cols, rows: request.rows }
     entry.port.postMessage(frame)
+    return null
+  }
+
+  rename(request: TerminalRenameRequest): null {
+    this.#assertLive()
+    const entry = this.#requireSession(request.id)
+    const title = request.title.trim()
+    if (title.length === 0) return null
+    entry.info = { ...entry.info, title }
     return null
   }
 
@@ -387,6 +403,7 @@ export class TerminalService {
     const info: TerminalSessionInfo = {
       id,
       cwd: input.cwd,
+      title: input.title,
       profileId: input.profileId,
       profileName: input.profileName,
       icon: input.icon,

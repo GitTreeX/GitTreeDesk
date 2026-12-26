@@ -7,6 +7,7 @@ import {
   type PointerEvent as ReactPointerEvent
 } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { TerminalSessionInfo } from '@gitreedesk/shared'
 import { useTerminal } from '../contexts/terminal'
 import { useWorkspace } from '../contexts/workspace'
 import {
@@ -22,6 +23,7 @@ import { buildTerminalTree, terminalDirAncestors, type TerminalDirNode } from '.
 import { useUiState } from '../use-ui-state'
 import { ContextMenu, type ContextMenuItem } from './ContextMenu'
 import { FileTypeIcon } from './FileTypeIcon'
+import { PromptDialog } from './PromptDialog'
 import {
   ChevronDownIcon,
   ChevronRightIcon,
@@ -51,6 +53,12 @@ export function TerminalPanel(): JSX.Element | null {
   )
   const [dragHeight, setDragHeight] = useState<number | null>(null)
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
+  const [sessionMenu, setSessionMenu] = useState<{
+    x: number
+    y: number
+    session: TerminalSessionInfo
+  } | null>(null)
+  const [renaming, setRenaming] = useState<TerminalSessionInfo | null>(null)
   const [layout, setLayout] = useUiState<TerminalLayout>(
     'terminal.layout',
     DEFAULT_TERMINAL_LAYOUT,
@@ -112,6 +120,16 @@ export function TerminalPanel(): JSX.Element | null {
     )
   }
 
+  const openSessionMenu = (event: { clientX: number; clientY: number; preventDefault: () => void }, session: TerminalSessionInfo): void => {
+    event.preventDefault()
+    setSessionMenu({ x: event.clientX, y: event.clientY, session })
+  }
+
+  const sessionMenuItems = (session: TerminalSessionInfo): ContextMenuItem[] => [
+    { label: t('terminal.rename'), onSelect: () => setRenaming(session) },
+    { label: t('terminal.close'), onSelect: () => terminal.closeSession(session.id) }
+  ]
+
   const renderDirNode = (node: TerminalDirNode, depth: number): JSX.Element => {
     const expanded = !collapsedDirs.includes(node.path)
     return (
@@ -154,7 +172,7 @@ export function TerminalPanel(): JSX.Element | null {
   }
 
   const renderTreeSession = (
-    session: (typeof terminal.sessions)[number],
+    session: TerminalSessionInfo,
     depth: number
   ): JSX.Element => {
     const active = session.id === terminal.activeId
@@ -163,12 +181,17 @@ export function TerminalPanel(): JSX.Element | null {
         key={session.id}
         role="treeitem"
         aria-selected={active}
-        title={`${session.profileName} · ${session.cwd}`}
+        title={`${sessionLabel(session)} · ${session.profileName} · ${session.cwd}`}
         className={`group flex h-6 cursor-default items-center gap-1.5 pr-1 text-xs select-none ${
           active ? 'bg-accent/10 text-ink' : 'text-muted hover:bg-ink/5 hover:text-ink'
         }`}
         style={{ paddingLeft: 6 + depth * 14 + 13 }}
         onClick={() => terminal.activate(session.id)}
+        onDoubleClick={(event) => {
+          event.stopPropagation()
+          setRenaming(session)
+        }}
+        onContextMenu={(event) => openSessionMenu(event, session)}
         onAuxClick={(event) => {
           if (event.button === 1) terminal.closeSession(session.id)
         }}
@@ -257,11 +280,16 @@ export function TerminalPanel(): JSX.Element | null {
                   key={session.id}
                   role="tab"
                   aria-selected={active}
-                  title={`${session.profileName} · ${session.cwd}`}
+                  title={`${sessionLabel(session)} · ${session.profileName} · ${session.cwd}`}
                   className={`group flex max-w-48 shrink-0 cursor-default items-center gap-1.5 border-r border-line px-2 text-xs select-none ${
                     active ? 'bg-canvas text-ink' : 'text-muted hover:bg-ink/5 hover:text-ink'
                   }`}
                   onClick={() => terminal.activate(session.id)}
+                  onDoubleClick={(event) => {
+                    event.stopPropagation()
+                    setRenaming(session)
+                  }}
+                  onContextMenu={(event) => openSessionMenu(event, session)}
                   onAuxClick={(event) => {
                     if (event.button === 1) terminal.closeSession(session.id)
                   }}
@@ -399,6 +427,30 @@ export function TerminalPanel(): JSX.Element | null {
 
       {menu !== null && (
         <ContextMenu x={menu.x} y={menu.y} items={menuItems} onClose={() => setMenu(null)} />
+      )}
+
+      {sessionMenu !== null && (
+        <ContextMenu
+          x={sessionMenu.x}
+          y={sessionMenu.y}
+          items={sessionMenuItems(sessionMenu.session)}
+          onClose={() => setSessionMenu(null)}
+        />
+      )}
+
+      {renaming !== null && (
+        <PromptDialog
+          title={t('terminal.renameTitle')}
+          label={t('terminal.renameLabel')}
+          initialValue={renaming.title}
+          submitLabel={t('dialogs.save')}
+          validate={(value) => (value.trim().length === 0 ? t('terminal.renameRequired') : null)}
+          onSubmit={(value) => {
+            terminal.rename(renaming.id, value)
+            setRenaming(null)
+          }}
+          onClose={() => setRenaming(null)}
+        />
       )}
     </section>
   )

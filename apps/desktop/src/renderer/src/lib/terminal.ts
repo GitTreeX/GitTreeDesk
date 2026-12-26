@@ -16,8 +16,10 @@ export const DEFAULT_PANEL_HEIGHT = 240
 export const MIN_PANEL_HEIGHT = 120
 export const MAX_PANEL_HEIGHT = 800
 
-/** Short tab label: the quick command name, else the last segment of the cwd. */
+/** Short label: the user-facing title, else the quick command name or last cwd segment. */
 export function sessionLabel(session: TerminalSessionInfo): string {
+  const title = session.title?.trim()
+  if (title !== undefined && title.length > 0) return title
   if (session.quickName !== null) return session.quickName
   const trimmed = session.cwd.replace(/\/+$/, '')
   const name = trimmed.slice(trimmed.lastIndexOf('/') + 1)

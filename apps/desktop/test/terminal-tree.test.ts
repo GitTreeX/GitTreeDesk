@@ -11,6 +11,7 @@ function session(id: string, cwd: string): TerminalSessionInfo {
   return {
     id,
     cwd,
+    title: `Terminal ${id}`,
     profileId: 'pwsh',
     profileName: 'PowerShell',
     icon: null,

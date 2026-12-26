@@ -355,6 +355,7 @@ describe('TerminalService.createSession', () => {
     expect(session).toMatchObject({
       id: create.id,
       cwd: posix,
+      title: 'Terminal 1',
       profileId: 'dev',
       profileName: 'dev',
       quickName: null,
@@ -362,6 +363,9 @@ describe('TerminalService.createSession', () => {
       exitCode: null
     })
     expect(service.sessions().sessions).toEqual([session])
+
+    service.rename({ id: create.id, title: '  Build & Test  ' })
+    expect(service.sessions().sessions[0]?.title).toBe('Build & Test')
   })
 
   it('applies the profile cwd template against the repo root', async () => {

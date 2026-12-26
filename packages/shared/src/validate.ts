@@ -393,6 +393,7 @@ export const invokeSchemas = {
     cols: z.number().int().min(2).max(1000),
     rows: z.number().int().min(1).max(1000)
   }),
+  'terminal:rename': z.object({ id: sessionId, title: z.string().trim().min(1).max(80) }),
   'terminal:kill': z.object({ id: sessionId }),
   'terminal:dispose': z.object({ id: sessionId }),
   'fs:readDir': z.object({ path: pathString }),

@@ -1297,6 +1297,11 @@ export interface TerminalResizeRequest {
   rows: number
 }
 
+export interface TerminalRenameRequest {
+  id: string
+  title: string
+}
+
 /** Raw pty output for one session; `data` frames carry the bytes. */
 export interface TerminalFrameEvent {
   id: string
@@ -1431,6 +1436,7 @@ export interface InvokeMap {
   'terminal:attach': { request: TerminalSessionRefRequest; response: null }
   'terminal:write': { request: TerminalWriteRequest; response: null }
   'terminal:resize': { request: TerminalResizeRequest; response: null }
+  'terminal:rename': { request: TerminalRenameRequest; response: null }
   'terminal:kill': { request: TerminalSessionRefRequest; response: null }
   'terminal:dispose': { request: TerminalSessionRefRequest; response: null }
   'fs:readDir': { request: FsReadDirRequest; response: { entries: FsEntry[] } }
@@ -1599,6 +1605,7 @@ export const INVOKE_CHANNELS = [
   'terminal:attach',
   'terminal:write',
   'terminal:resize',
+  'terminal:rename',
   'terminal:kill',
   'terminal:dispose',
   'fs:readDir',

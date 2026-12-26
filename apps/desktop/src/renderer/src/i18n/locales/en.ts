@@ -1068,7 +1068,12 @@ const en = {
     layoutTabs: 'Show terminals as tabs',
     treeLabel: 'Terminals grouped by folder',
     toggleDir: 'Expand or collapse folder',
-    sessionCount: '{{count}} terminals'
+    sessionCount: '{{count}} terminals',
+    rename: 'Rename Terminal…',
+    renameTitle: 'Rename terminal',
+    renameLabel: 'Terminal title',
+    renameRequired: 'Title cannot be empty',
+    close: 'Close terminal'
   },
   errors: {
     authRequired: 'Authentication required for {{remote}}',

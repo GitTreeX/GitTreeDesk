@@ -45,6 +45,8 @@ interface TerminalContextValue {
   adopt: (session: TerminalSessionInfo) => void
   quickRun: (dir: string, name: string) => void
   activate: (id: string) => void
+  /** Renames one session; the title survives renderer reloads with the main process. */
+  rename: (id: string, title: string) => void
   /** Forgets a session in the main process, killing a running shell first. */
   closeSession: (id: string) => void
   subscribe: (id: string, listener: TerminalFrameListener) => () => void
@@ -231,6 +233,22 @@ export function TerminalProvider({ children }: { children: ReactNode }): JSX.Ele
 
   const activate = useCallback((id: string) => setActiveId(id), [])
 
+  const rename = useCallback(
+    (id: string, title: string) => {
+      const trimmed = title.trim()
+      if (trimmed.length === 0) return
+      void api.invoke('terminal:rename', { id, title: trimmed }).then(
+        () => {
+          setSessions((current) =>
+            current.map((session) => (session.id === id ? { ...session, title: trimmed } : session))
+          )
+        },
+        (error: unknown) => notifyServiceError(error, t)
+      )
+    },
+    [t]
+  )
+
   const closeSession = useCallback(
     (id: string) => {
       void api.invoke('terminal:dispose', { id }).catch((error: unknown) => {
@@ -270,6 +288,7 @@ export function TerminalProvider({ children }: { children: ReactNode }): JSX.Ele
       adopt,
       quickRun,
       activate,
+      rename,
       closeSession,
       subscribe,
       scrollback
@@ -287,6 +306,7 @@ export function TerminalProvider({ children }: { children: ReactNode }): JSX.Ele
       adopt,
       quickRun,
       activate,
+      rename,
       closeSession,
       subscribe,
       scrollback

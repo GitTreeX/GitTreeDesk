@@ -1051,7 +1051,12 @@ export const zhHansResource: TranslationResource = {
     layoutTabs: '按标签页展示终端',
     treeLabel: '按所在目录分组的终端',
     toggleDir: '展开或折叠目录',
-    sessionCount: '{{count}} 个终端'
+    sessionCount: '{{count}} 个终端',
+    rename: '重命名终端…',
+    renameTitle: '重命名终端',
+    renameLabel: '终端标题',
+    renameRequired: '标题不能为空',
+    close: '关闭终端'
   },
   errors: {
     authRequired: '需要向 {{remote}} 进行身份验证',

@@ -43,6 +43,8 @@ export interface TerminalSessionInfo {
   id: string
   /** Normalized directory the session started in. */
   cwd: string
+  /** Editable display title; defaults to `Terminal N` for interactive shells. */
+  title: string
   profileId: string
   profileName: string
   icon: string | null
