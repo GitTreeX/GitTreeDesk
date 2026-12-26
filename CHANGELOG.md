@@ -3,6 +3,37 @@
 English is canonical; [简体中文](CHANGELOG.zh-CN.md) is the synced mirror.
 Archives for every version are published on the [releases page](https://github.com/GitTreeX/GitTreeDesk/releases).
 
+## 0.5.0-alpha.0
+
+**Source Control**
+
+- Explicit scope filters and a search box in Source Control, along with a folder tree / flat list switch for changed files.
+- Ignore selected changes for now, stored per repository in `workspace.json` without touching the working tree.
+- Scroll to a repository section in Source Control from the left views, and reveal entries in Explorer, Source Control and Repositories from context menus.
+- Push split buttons list unpushed commits and let you choose the destination remotes.
+
+**Editor and files**
+
+- File and diff tabs are unified with a file / changes / staged switcher.
+- Search boxes in the Explorer and repository lists, plus hover tooltips on toolbar and filter buttons.
+- File icons by extension and special file name in editor tabs and across the sidebar; redrawn commit graph icon.
+
+**Terminal**
+
+- Terminal sessions are grouped in a folder tree, numbered and renamable.
+- New shells open at the workspace root, track shell cwd changes and refresh the folder tree accordingly.
+
+**Tools and workspace**
+
+- Detect locally installed apps and open files through an **Open with…** menu.
+- Archive or ignore repositories from `workspace.json`.
+
+**Fixes**
+
+- Restore persisted appearance after hot reload remounts.
+- Keep already absolute paths unchanged in the Explorer.
+- Degraded watcher polls now see working-tree edits.
+
 ## 0.4.0
 
 **In-app updates**
