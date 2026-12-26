@@ -337,6 +337,16 @@ export const zhHansResource: TranslationResource = {
     scopedRepos: '仅已勾选仓库 {{selected}}/{{total}}',
     showAllRepos: '显示全部仓库',
     showAll: '清除筛选',
+    quickFilter: {
+      label: '筛选仓库范围',
+      changes: '有改动',
+      aheadBehind: '领先/落后',
+      operation: '进行中',
+      all: '全部'
+    },
+    filterPlaceholder: '筛选仓库或文件…',
+    filterClear: '清除搜索',
+    filteringBy: '搜索：{{query}}',
     emptyFiltered: '当前筛选下没有更改',
     branchPicker: '切换分支',
     changedFiles: '{{count}} 个更改的文件',

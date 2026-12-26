@@ -336,6 +336,16 @@ const en = {
     scopedRepos: 'Checked repos only {{selected}}/{{total}}',
     showAllRepos: 'Show all repositories',
     showAll: 'Clear filters',
+    quickFilter: {
+      label: 'Repository scope',
+      changes: 'Changes',
+      aheadBehind: 'Ahead/behind',
+      operation: 'In progress',
+      all: 'All'
+    },
+    filterPlaceholder: 'Filter repositories or files…',
+    filterClear: 'Clear search',
+    filteringBy: 'Search: {{query}}',
     emptyFiltered: 'No changes match the current filters',
     branchPicker: 'Switch branch',
     changedFiles: '{{count}} changed files',

@@ -92,6 +92,41 @@ export interface ScmModelOptions {
   ignoredFor?: (record: RepoRecord) => readonly string[]
   /** Archived repositories stay out of Source Control until restored. */
   isArchived?: (record: RepoRecord) => boolean
+  /**
+   * Which repositories the list covers: `changes` (dirty or pinned, the default),
+   * `aheadBehind` (upstream ahead/behind), `operation` (unfinished operation or
+   * detached HEAD) or `all` (every included repository, even clean ones).
+   */
+  quickFilter?: ScmQuickFilter
+  /** Free-text filter matched against repository paths and changed file paths. */
+  query?: string
+}
+
+export type ScmQuickFilter = 'changes' | 'aheadBehind' | 'operation' | 'all'
+
+export const SCM_QUICK_FILTERS: readonly ScmQuickFilter[] = [
+  'changes',
+  'aheadBehind',
+  'operation',
+  'all'
+]
+
+export const DEFAULT_SCM_QUICK_FILTER: ScmQuickFilter = 'changes'
+
+function matchesScmQuery(record: RepoRecord, status: RepoStatus, needle: string): boolean {
+  if (
+    record.relPath.toLowerCase().includes(needle) ||
+    record.name.toLowerCase().includes(needle)
+  ) {
+    return true
+  }
+  const hits = (path: string): boolean => path.toLowerCase().includes(needle)
+  return (
+    status.staged.some((change) => hits(change.path) || (change.origPath !== undefined && hits(change.origPath))) ||
+    status.unstaged.some((change) => hits(change.path) || (change.origPath !== undefined && hits(change.origPath))) ||
+    status.untracked.some(hits) ||
+    status.conflicted.some((entry) => hits(entry.path))
+  )
 }
 
 function nameOf(path: string): string {
@@ -132,6 +167,8 @@ export function buildScmModel(options: ScmModelOptions): ScmRepoSection[] {
   const records = [...options.records]
     .filter((record) => options.isArchived?.(record) !== true)
     .sort((a, b) => a.relPath.localeCompare(b.relPath))
+  const mode = options.quickFilter ?? DEFAULT_SCM_QUICK_FILTER
+  const needle = (options.query ?? '').trim().toLowerCase()
   const sections: ScmRepoSection[] = []
 
   for (const record of records) {
@@ -151,11 +188,24 @@ export function buildScmModel(options: ScmModelOptions): ScmRepoSection[] {
     // Detached HEAD is pinned like an unfinished operation: checking out a tag or commit
     // usually leaves a clean tree, and the section carries the "Create branch here" banner.
     const pinned = status.operation !== 'none' || status.head.detached
+    const selected = options.isSelected(key)
 
-    if (!pinned) {
-      if (total === 0) continue
-      if (options.onlySelected && !options.isSelected(key)) continue
+    if (mode === 'changes') {
+      // Pinned sections stay visible regardless of the checkbox scope.
+      if (!pinned) {
+        if (total === 0) continue
+        if (options.onlySelected && !selected) continue
+      }
+    } else if (mode === 'aheadBehind') {
+      if (status.upstream === null || status.upstream.ahead + status.upstream.behind === 0) continue
+      if (options.onlySelected && !selected) continue
+    } else if (mode === 'operation') {
+      if (!pinned) continue
+      if (options.onlySelected && !selected) continue
+    } else if (options.onlySelected && !selected) {
+      continue
     }
+    if (needle.length > 0 && !matchesScmQuery(record, status, needle)) continue
 
     const groups: ScmGroupBlock[] = []
     if (options.groups.conflicts && counts.conflicts > 0) {
@@ -190,7 +240,8 @@ export function buildScmModel(options: ScmModelOptions): ScmRepoSection[] {
       groups.push({ group: 'untracked', rows, hidden: all.length - rows.length })
     }
 
-    if (groups.length === 0 && !pinned) continue
+    // In the default view a repository whose every visible group is hidden drops out.
+    if (mode === 'changes' && groups.length === 0 && !pinned) continue
     sections.push({ key, record, operation: status.operation, groups, counts })
   }
 

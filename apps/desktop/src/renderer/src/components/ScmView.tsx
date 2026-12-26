@@ -32,15 +32,18 @@ import {
   repoCollapseKey,
   stagePathspecs,
   SCM_GROUPS,
+  SCM_QUICK_FILTERS,
   unstagePathspecs,
   UNTRACKED_PAGE,
   type ScmGroupBlock,
+  type ScmQuickFilter,
   type ScmRepoSection,
   type ScmRow
 } from '../tree/scm-model'
 import { CommitBox } from './CommitBox'
 import { ConfirmDialog } from './ConfirmDialog'
 import { ContextMenu, type ContextMenuItem } from './ContextMenu'
+import { HighlightText } from './HighlightText'
 import { OperationBanner } from './OperationBanner'
 import { branchLabel } from './RepoBadges'
 import {
@@ -51,6 +54,7 @@ import {
   IgnoreIcon,
   MinusIcon,
   PlusIcon,
+  SearchIcon,
   UndoIcon,
   XIcon
 } from './icons'
@@ -151,6 +155,8 @@ export function ScmView(): JSX.Element {
   const [menu, setMenu] = useState<{ x: number; y: number; item: FlatItem } | null>(null)
   const [discardRows, setDiscardRows] = useState<FlatItem[] | null>(null)
   const [scrollTarget, setScrollTarget] = useState<string | null>(null)
+  const [quickFilter, setQuickFilter] = useState<ScmQuickFilter>('changes')
+  const [query, setQuery] = useState('')
   const anchorRef = useRef<string | null>(null)
   const listRef = useRef<HTMLDivElement | null>(null)
   const rowRefs = useRef(new Map<string, HTMLDivElement>())
@@ -180,7 +186,9 @@ export function ScmView(): JSX.Element {
         groups: tree.scmGroups,
         untrackedLimitFor: (key) => untrackedLimits.get(key) ?? UNTRACKED_PAGE,
         ignoredFor: ignoredPatternsFor,
-        isArchived
+        isArchived,
+        quickFilter,
+        query
       }),
     [
       records,
@@ -190,7 +198,9 @@ export function ScmView(): JSX.Element {
       tree.scmGroups,
       untrackedLimits,
       ignoredPatternsFor,
-      isArchived
+      isArchived,
+      quickFilter,
+      query
     ]
   )
 
@@ -203,7 +213,9 @@ export function ScmView(): JSX.Element {
     [records, tree.isScmSelected]
   )
   const scopeFiltered = tree.scmOnlySelected && checkedCount < records.length
-  const filtersActive = hiddenGroups.length > 0 || scopeFiltered
+  const needle = query.trim()
+  const filtersActive =
+    hiddenGroups.length > 0 || scopeFiltered || quickFilter !== 'changes' || needle !== ''
 
   // Working-tree edits only reach the status pipeline through tree watches, so the
   // repos this view covers stay watched while it is mounted; released on unmount.
@@ -731,9 +743,83 @@ export function ScmView(): JSX.Element {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex shrink-0 flex-wrap items-center gap-1 border-b border-line px-2 py-1">
+        <div
+          role="group"
+          aria-label={t('scm.quickFilter.label')}
+          className="flex shrink-0 items-center rounded-md bg-ink/5 p-0.5"
+        >
+          {SCM_QUICK_FILTERS.map((filter) => (
+            <button
+              key={filter}
+              type="button"
+              aria-pressed={quickFilter === filter}
+              className={`rounded px-1.5 py-0.5 text-xs whitespace-nowrap ${
+                quickFilter === filter
+                  ? 'bg-panel text-ink shadow-sm'
+                  : 'text-muted hover:text-ink'
+              }`}
+              onClick={() => setQuickFilter(filter)}
+            >
+              {t(`scm.quickFilter.${filter}`)}
+            </button>
+          ))}
+        </div>
+        <div className="flex h-6 min-w-[110px] flex-1 items-center gap-1 rounded border border-line bg-canvas px-1.5 focus-within:border-accent">
+          <SearchIcon className="size-3.5 shrink-0 text-muted" />
+          <input
+            type="text"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key !== 'Escape') return
+              event.stopPropagation()
+              setQuery('')
+            }}
+            placeholder={t('scm.filterPlaceholder')}
+            aria-label={t('scm.filterPlaceholder')}
+            spellCheck={false}
+            autoComplete="off"
+            className="min-w-0 flex-1 bg-transparent text-xs text-ink outline-none placeholder:text-muted"
+          />
+          {query !== '' && (
+            <button
+              type="button"
+              title={t('scm.filterClear')}
+              aria-label={t('scm.filterClear')}
+              className="shrink-0 rounded p-0.5 text-muted hover:bg-ink/5 hover:text-ink"
+              onClick={() => setQuery('')}
+            >
+              <XIcon className="size-3" />
+            </button>
+          )}
+        </div>
+      </div>
       {filtersActive && (
         <div className="flex shrink-0 items-center gap-2 border-b border-line px-2 py-1">
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
+            {quickFilter !== 'changes' && (
+              <button
+                type="button"
+                title={t('scm.showAllRepos')}
+                className="inline-flex max-w-full items-center gap-1 rounded border border-line px-1.5 py-0.5 text-xs text-ink hover:bg-ink/5"
+                onClick={() => setQuickFilter('changes')}
+              >
+                <span className="truncate">{t(`scm.quickFilter.${quickFilter}`)}</span>
+                <XIcon className="size-3 shrink-0 text-muted" />
+              </button>
+            )}
+            {needle !== '' && (
+              <button
+                type="button"
+                title={t('scm.filterClear')}
+                className="inline-flex max-w-full items-center gap-1 rounded border border-line px-1.5 py-0.5 text-xs text-ink hover:bg-ink/5"
+                onClick={() => setQuery('')}
+              >
+                <span className="truncate">{t('scm.filteringBy', { query: needle })}</span>
+                <XIcon className="size-3 shrink-0 text-muted" />
+              </button>
+            )}
             {hiddenGroups.map((group) => (
               <button
                 key={group}
@@ -768,6 +854,8 @@ export function ScmView(): JSX.Element {
             onClick={() => {
               tree.setScmGroups(DEFAULT_SCM_GROUPS)
               tree.setScmOnlySelected(false)
+              setQuickFilter('changes')
+              setQuery('')
             }}
           >
             {t('scm.showAll')}
@@ -815,7 +903,11 @@ export function ScmView(): JSX.Element {
                   <ChevronRightIcon className={`size-3.5 ${repoCollapsed ? '' : 'rotate-90'}`} />
                 </button>
                 <span className="min-w-0 truncate text-[13px] font-semibold text-ink">
-                  {section.record.name}
+                  {needle !== '' ? (
+                    <HighlightText text={section.record.name} query={needle} />
+                  ) : (
+                    section.record.name
+                  )}
                 </span>
                 {branch !== '' && (
                   <button
@@ -1067,7 +1159,9 @@ export function ScmView(): JSX.Element {
         }}
       >
         <span className={`w-3 shrink-0 text-center font-mono text-xs ${tone}`}>{row.letter}</span>
-        <span className="max-w-[45%] min-w-0 shrink-0 truncate text-ink">{row.name}</span>
+        <span className="max-w-[45%] min-w-0 shrink-0 truncate text-ink">
+          {needle !== '' ? <HighlightText text={row.name} query={needle} /> : row.name}
+        </span>
         {row.dir !== '' && (
           <span className="min-w-0 truncate font-mono text-xs text-muted">{row.dir}</span>
         )}

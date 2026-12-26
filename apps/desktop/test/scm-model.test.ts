@@ -303,3 +303,116 @@ describe('ignored changes', () => {
     expect(sections.map((section) => section.record.relPath)).toEqual(['api'])
   })
 })
+
+describe('buildScmModel quick filters and query', () => {
+  const clean = record({ path: '/ws/clean' })
+  const dirty = record({ path: '/ws/dirty' })
+  const ahead = record({ path: '/ws/ahead' })
+  const rebasing = record({ path: '/ws/rebasing', relPath: 'services/rebasing' })
+
+  const statuses = new Map<string, RepoStatus>([
+    ['clean', status()],
+    ['dirty', status({ unstaged: [{ path: 'src/app.ts', kind: 'modified' }] })],
+    ['ahead', status({ upstream: { ref: 'origin/main', ahead: 2, behind: 1 } })],
+    [
+      'rebasing',
+      status({
+        operation: 'rebase',
+        staged: [{ path: 'README.md', kind: 'modified' }]
+      })
+    ]
+  ])
+  const statusFor = (repo: RepoRecord): RepoStatus | null => statuses.get(repo.name) ?? null
+
+  it('keeps the default changes view limited to dirty and pinned repositories', () => {
+    const model = buildScmModel(
+      options({ records: [clean, dirty, ahead, rebasing], statusFor, onlySelected: false })
+    )
+    expect(model.map((section) => section.record.name)).toEqual(['dirty', 'rebasing'])
+  })
+
+  it('shows only repositories with upstream ahead or behind commits', () => {
+    const model = buildScmModel(
+      options({
+        records: [clean, dirty, ahead, rebasing],
+        statusFor,
+        onlySelected: false,
+        quickFilter: 'aheadBehind'
+      })
+    )
+    expect(model.map((section) => section.record.name)).toEqual(['ahead'])
+    expect(model[0]?.groups).toEqual([])
+  })
+
+  it('shows only repositories with an unfinished operation or detached HEAD', () => {
+    const model = buildScmModel(
+      options({
+        records: [clean, dirty, ahead, rebasing],
+        statusFor,
+        onlySelected: false,
+        quickFilter: 'operation'
+      })
+    )
+    expect(model.map((section) => section.record.name)).toEqual(['rebasing'])
+  })
+
+  it('lists every selected repository including clean ones under the all filter', () => {
+    const all = buildScmModel(
+      options({
+        records: [clean, dirty, ahead, rebasing],
+        statusFor,
+        onlySelected: false,
+        quickFilter: 'all'
+      })
+    )
+    expect(all).toHaveLength(4)
+    expect(all.map((section) => section.record.name).sort()).toEqual([
+      'ahead',
+      'clean',
+      'dirty',
+      'rebasing'
+    ])
+
+    const selected = buildScmModel(
+      options({
+        records: [clean, dirty, ahead, rebasing],
+        statusFor,
+        onlySelected: true,
+        quickFilter: 'all',
+        isSelected: (key) => key === ahead.gitDir
+      })
+    )
+    expect(selected.map((section) => section.record.name)).toEqual(['ahead'])
+  })
+
+  it('matches repositories by name, path and changed file path', () => {
+    const base = { records: [clean, dirty, ahead, rebasing], statusFor, onlySelected: false }
+    const byRepo = buildScmModel(options({ ...base, query: 'DIRTY' }))
+    expect(byRepo.map((section) => section.record.name)).toEqual(['dirty'])
+
+    const byPath = buildScmModel(options({ ...base, query: 'services/' }))
+    expect(byPath.map((section) => section.record.name)).toEqual(['rebasing'])
+
+    const byFile = buildScmModel(options({ ...base, query: 'app.ts' }))
+    expect(byFile.map((section) => section.record.name)).toEqual(['dirty'])
+
+    const byStaged = buildScmModel(options({ ...base, quickFilter: 'all', query: 'readme' }))
+    expect(byStaged.map((section) => section.record.name)).toEqual(['rebasing'])
+
+    const none = buildScmModel(options({ ...base, query: 'missing-xyz' }))
+    expect(none).toEqual([])
+  })
+
+  it('ignored-for-now patterns still keep matching rows out of the list', () => {
+    const model = buildScmModel(
+      options({
+        records: [dirty],
+        statusFor,
+        onlySelected: false,
+        ignoredFor: () => ['src/app.ts'],
+        query: 'app.ts'
+      })
+    )
+    expect(model).toEqual([])
+  })
+})
