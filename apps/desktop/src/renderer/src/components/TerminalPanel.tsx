@@ -58,6 +58,7 @@ export function TerminalPanel(): JSX.Element | null {
     y: number
     session: TerminalSessionInfo
   } | null>(null)
+  const [dirMenu, setDirMenu] = useState<{ x: number; y: number; path: string } | null>(null)
   const [renaming, setRenaming] = useState<TerminalSessionInfo | null>(null)
   const [layout, setLayout] = useUiState<TerminalLayout>(
     'terminal.layout',
@@ -125,6 +126,14 @@ export function TerminalPanel(): JSX.Element | null {
     setSessionMenu({ x: event.clientX, y: event.clientY, session })
   }
 
+  const openDirMenu = (
+    event: { clientX: number; clientY: number; preventDefault: () => void },
+    path: string
+  ): void => {
+    event.preventDefault()
+    setDirMenu({ x: event.clientX, y: event.clientY, path })
+  }
+
   const sessionMenuItems = (session: TerminalSessionInfo): ContextMenuItem[] => [
     { label: t('terminal.rename'), onSelect: () => setRenaming(session) },
     { label: t('terminal.close'), onSelect: () => terminal.closeSession(session.id) }
@@ -135,8 +144,9 @@ export function TerminalPanel(): JSX.Element | null {
     return (
       <div key={node.path}>
         <div
-          className="flex h-6 items-center pr-1 text-xs text-muted hover:text-ink"
+          className="group flex h-6 items-center pr-1 text-xs text-muted hover:text-ink"
           style={{ paddingLeft: 6 + depth * 14 }}
+          onContextMenu={(event) => openDirMenu(event, node.path)}
         >
           <button
             type="button"
@@ -159,6 +169,15 @@ export function TerminalPanel(): JSX.Element | null {
             >
               {node.total}
             </span>
+          </button>
+          <button
+            type="button"
+            aria-label={`${t('terminal.newHere')} · ${node.path}`}
+            title={`${t('terminal.newHere')} · ${node.path}`}
+            className="ml-0.5 shrink-0 rounded p-0.5 text-muted invisible hover:bg-ink/10 hover:text-ink group-hover:visible focus-visible:visible"
+            onClick={() => terminal.open(node.path)}
+          >
+            <PlusIcon className="size-3" />
           </button>
         </div>
         {expanded && (
@@ -456,6 +475,20 @@ export function TerminalPanel(): JSX.Element | null {
           y={sessionMenu.y}
           items={sessionMenuItems(sessionMenu.session)}
           onClose={() => setSessionMenu(null)}
+        />
+      )}
+
+      {dirMenu !== null && (
+        <ContextMenu
+          x={dirMenu.x}
+          y={dirMenu.y}
+          items={[
+            {
+              label: t('terminal.newHere'),
+              onSelect: () => terminal.open(dirMenu.path)
+            }
+          ]}
+          onClose={() => setDirMenu(null)}
         />
       )}
 

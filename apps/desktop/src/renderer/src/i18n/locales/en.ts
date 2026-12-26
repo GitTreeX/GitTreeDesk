@@ -1053,6 +1053,7 @@ const en = {
   terminal: {
     title: 'Terminal',
     new: 'New Terminal',
+    newHere: 'New Terminal Here',
     more: 'Profiles & Commands',
     profilesQuick: 'Quick Commands',
     notFound: 'not found',

@@ -1036,6 +1036,7 @@ export const zhHansResource: TranslationResource = {
   terminal: {
     title: '终端',
     new: '新建终端',
+    newHere: '在此新建终端',
     more: '配置与快捷命令',
     profilesQuick: '快捷命令',
     notFound: '未找到',
