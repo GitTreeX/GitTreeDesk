@@ -29,7 +29,9 @@ export function withShellIntegrationArgs(
   shell: string,
   args: readonly string[]
 ): string[] {
-  const name = basename(shell).toLowerCase()
+  // `basename` only splits on the host separator; normalize Windows paths so
+  // backslash-separated PowerShell paths resolve on any runner.
+  const name = basename(shell.replace(/\\/g, '/')).toLowerCase()
   if (!POWERSHELL_SHELLS.has(name)) return [...args]
   if (args.some((arg) => POWERSHELL_COMMAND_ARGS.has(arg.toLowerCase()))) return [...args]
   return [...args, '-NoExit', '-Command', POWERSHELL_PROMPT_SCRIPT]
