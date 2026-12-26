@@ -250,7 +250,7 @@ function AppRoot(): JSX.Element {
     toggleOutput: () => operations.setOutputOpen(!operations.outputOpen),
     toggleTerminal: () => terminal.toggle(),
     newTerminal: () => {
-      const dir = terminal.targetDir
+      const dir = terminal.newTerminalDir
       if (dir !== null) terminal.open(dir)
     },
     closeTerminal: () => {

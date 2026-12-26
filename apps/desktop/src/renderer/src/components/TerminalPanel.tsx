@@ -348,23 +348,44 @@ export function TerminalPanel(): JSX.Element | null {
           </div>
         )}
         <div className="flex shrink-0 items-center gap-1 border-l border-line px-1.5">
-          <button
-            type="button"
-            aria-label={layout === 'tree' ? t('terminal.layoutTabs') : t('terminal.layoutTree')}
-            title={layout === 'tree' ? t('terminal.layoutTabs') : t('terminal.layoutTree')}
-            className="rounded p-1 text-muted hover:bg-ink/5 hover:text-ink"
-            onClick={() => setLayout(layout === 'tree' ? 'tabs' : 'tree')}
+          <div
+            role="group"
+            aria-label={t('terminal.layoutLabel')}
+            className="flex shrink-0 items-center rounded-md bg-ink/5 p-0.5"
           >
-            {layout === 'tree' ? <TreeIcon className="size-3.5" /> : <ListIcon className="size-3.5" />}
-          </button>
+            <button
+              type="button"
+              aria-label={t('terminal.layoutTree')}
+              aria-pressed={layout === 'tree'}
+              title={t('terminal.layoutTree')}
+              className={`rounded p-1 ${
+                layout === 'tree' ? 'bg-panel text-ink shadow-sm' : 'text-muted hover:text-ink'
+              }`}
+              onClick={() => setLayout('tree')}
+            >
+              <TreeIcon className="size-3.5" />
+            </button>
+            <button
+              type="button"
+              aria-label={t('terminal.layoutTabs')}
+              aria-pressed={layout === 'tabs'}
+              title={t('terminal.layoutTabs')}
+              className={`rounded p-1 ${
+                layout === 'tabs' ? 'bg-panel text-ink shadow-sm' : 'text-muted hover:text-ink'
+              }`}
+              onClick={() => setLayout('tabs')}
+            >
+              <ListIcon className="size-3.5" />
+            </button>
+          </div>
           <button
             type="button"
             aria-label={t('terminal.new')}
             title={t('terminal.new')}
-            disabled={terminal.targetDir === null}
+            disabled={terminal.newTerminalDir === null}
             className="rounded p-1 text-muted hover:bg-ink/5 hover:text-ink disabled:opacity-40"
             onClick={() => {
-              if (terminal.targetDir !== null) terminal.open(terminal.targetDir)
+              if (terminal.newTerminalDir !== null) terminal.open(terminal.newTerminalDir)
             }}
           >
             <PlusIcon className="size-3.5" />

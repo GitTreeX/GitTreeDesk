@@ -16,7 +16,6 @@ import { api } from '../api'
 import { notifyServiceError } from '../lib/reporting'
 import { defaultProfileId, normalizeScrollback, DEFAULT_SCROLLBACK } from '../lib/terminal'
 import { useUiState } from '../use-ui-state'
-import { useReposUi } from './repos'
 import { useWorkspace } from './workspace'
 
 /** Delivers one host frame to the mounted view of a session. */
@@ -35,8 +34,10 @@ interface TerminalContextValue {
   visible: boolean
   setVisible: (visible: boolean) => void
   toggle: () => void
-  /** Directory the toolbar, quick commands and `+` act on. */
+  /** Directory the quick commands act on: the active terminal's folder, else the workspace root. */
   targetDir: string | null
+  /** Directory a brand new terminal opens in: always the current workspace root. */
+  newTerminalDir: string | null
   /** Profiles and quick commands for {@link targetDir}; `null` while loading. */
   resolution: TerminalResolution | null
   /** Starts a session at `dir`; without a profile the resolved default is used. */
@@ -68,7 +69,6 @@ function sanitizeVisible(stored: unknown): boolean | null {
 
 export function TerminalProvider({ children }: { children: ReactNode }): JSX.Element {
   const workspace = useWorkspace()
-  const repoUi = useReposUi()
   const { t } = useTranslation()
   const root = workspace.descriptor?.root ?? null
   const trusted = workspace.descriptor?.trusted === true
@@ -84,7 +84,8 @@ export function TerminalProvider({ children }: { children: ReactNode }): JSX.Ele
     () => sessions.find((session) => session.id === activeId) ?? null,
     [sessions, activeId]
   )
-  const targetDir = activeSession?.cwd ?? repoUi.activeRecord?.path ?? root
+  const targetDir = activeSession?.cwd ?? root
+  const newTerminalDir = root
 
   // Sessions live in the main process: a renderer reload re-lists and re-attaches them.
   useEffect(() => {
@@ -291,6 +292,7 @@ export function TerminalProvider({ children }: { children: ReactNode }): JSX.Ele
       setVisible: setVisibleState,
       toggle,
       targetDir,
+      newTerminalDir,
       resolution,
       open,
       adopt,
@@ -309,6 +311,7 @@ export function TerminalProvider({ children }: { children: ReactNode }): JSX.Ele
       setVisibleState,
       toggle,
       targetDir,
+      newTerminalDir,
       resolution,
       open,
       adopt,
