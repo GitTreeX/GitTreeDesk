@@ -13,14 +13,17 @@ import {
   type ScmGroup
 } from '../tree/scm-model'
 import { ExplorerView } from './ExplorerView'
+import { IgnoredView } from './IgnoredView'
 import { ReposView } from './ReposView'
 import { ScmOptionsPopover } from './ScmOptionsPopover'
 import { ScmView } from './ScmView'
 import { ViewOptionsPopover } from './ViewOptionsPopover'
 import {
+  ChangesIcon,
   CollapseAllIcon,
   ExpandAllIcon,
   FolderIcon,
+  IgnoreIcon,
   RepoIcon,
   SlidersIcon
 } from './icons'
@@ -31,6 +34,7 @@ const VIEW_ICON: Record<TreeViewKind, typeof FolderIcon> = {
   repos: RepoIcon
 }
 const NO_RECORDS: readonly RepoRecord[] = []
+const NO_PATTERNS: readonly string[] = []
 
 export function ExplorerSidebar(): JSX.Element {
   const { descriptor } = useWorkspace()
@@ -50,15 +54,22 @@ export function ExplorerSidebar(): JSX.Element {
   )
 }
 
+export type ScmTab = 'changes' | 'ignored'
+
 export function ScmSidebar(): JSX.Element {
   const { descriptor } = useWorkspace()
+  const [tab, setTab] = useState<ScmTab>('changes')
 
   if (descriptor === null) return <div className="min-h-0 flex-1 overflow-auto" />
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <ScmHeader />
-      <ScmView key={descriptor.root} />
+      <ScmHeader tab={tab} onTabChange={setTab} />
+      {tab === 'changes' ? (
+        <ScmView key={descriptor.root} />
+      ) : (
+        <IgnoredView key={descriptor.root} />
+      )}
     </div>
   )
 }
@@ -119,20 +130,26 @@ function TreeHeader(): JSX.Element {
   )
 }
 
-function ScmHeader(): JSX.Element {
+function ScmHeader({
+  tab,
+  onTabChange
+}: {
+  tab: ScmTab
+  onTabChange: (tab: ScmTab) => void
+}): JSX.Element {
   const { t } = useTranslation()
   const { descriptor, statuses } = useWorkspace()
   const tree = useTreeUi()
   const layout = useShellLayout()
   const [optionsOpen, setOptionsOpen] = useState(false)
   const records = descriptor?.records ?? NO_RECORDS
+  const ignoredChanges = descriptor?.config.ignoredChanges
 
   const statusFor = useCallback(
     (record: RepoRecord): RepoStatus | null => statuses.get(record.gitDir)?.status ?? null,
     [statuses]
   )
 
-  // Same scope rules as the list, so each count is what its group would reveal now.
   const sections = useMemo(
     () =>
       buildScmModel({
@@ -140,10 +157,17 @@ function ScmHeader(): JSX.Element {
         statusFor,
         isSelected: tree.isScmSelected,
         onlySelected: tree.scmOnlySelected,
-        groups: DEFAULT_SCM_GROUPS
+        groups: DEFAULT_SCM_GROUPS,
+        ignoredFor: (record) => ignoredChanges?.[record.relPath] ?? NO_PATTERNS
       }),
-    [records, statusFor, tree.isScmSelected, tree.scmOnlySelected]
+    [records, statusFor, tree.isScmSelected, tree.scmOnlySelected, ignoredChanges]
   )
+
+  const ignoredCount = useMemo(() => {
+    let total = 0
+    for (const record of records) total += ignoredChanges?.[record.relPath]?.length ?? 0
+    return total
+  }, [records, ignoredChanges])
 
   const counts = useMemo(() => {
     const totals: Record<ScmGroup, number> = {
@@ -175,11 +199,42 @@ function ScmHeader(): JSX.Element {
 
   return (
     <header className="relative flex h-9 shrink-0 items-center gap-1 border-b border-line px-2">
-      <span className="truncate text-xs font-semibold tracking-wide text-ink uppercase">
-        {t('view.scm')}
-      </span>
+      <div
+        role="tablist"
+        aria-label={t('view.scm')}
+        className="flex min-w-0 items-center rounded-md bg-ink/5 p-0.5"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'changes'}
+          className={`flex items-center gap-1 rounded px-2 py-0.5 text-xs ${
+            tab === 'changes' ? 'bg-panel text-ink shadow-sm' : 'text-muted hover:text-ink'
+          }`}
+          onClick={() => onTabChange('changes')}
+        >
+          <ChangesIcon className={`size-3.5 shrink-0 ${tab === 'changes' ? 'text-accent' : ''}`} />
+          {t('scm.tabChanges')}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'ignored'}
+          title={t('scm.ignoreForNowHint')}
+          className={`flex items-center gap-1 rounded px-2 py-0.5 text-xs ${
+            tab === 'ignored' ? 'bg-panel text-ink shadow-sm' : 'text-muted hover:text-ink'
+          }`}
+          onClick={() => onTabChange('ignored')}
+        >
+          <IgnoreIcon className={`size-3.5 shrink-0 ${tab === 'ignored' ? 'text-accent' : ''}`} />
+          {t('scm.tabIgnored')}
+          {ignoredCount > 0 && (
+            <span className="font-normal tabular-nums text-muted">{ignoredCount}</span>
+          )}
+        </button>
+      </div>
       <span className="min-w-0 flex-1" />
-      {sections.length > 0 && (
+      {tab === 'changes' && sections.length > 0 && (
         <button
           type="button"
           title={allCollapsed ? t('scm.expandAll') : t('scm.collapseAll')}
@@ -198,10 +253,11 @@ function ScmHeader(): JSX.Element {
           )}
         </button>
       )}
-      <button
-        type="button"
-        aria-pressed={optionsOpen}
-        title={t('scm.options')}
+      {tab === 'changes' && (
+        <button
+          type="button"
+          aria-pressed={optionsOpen}
+          title={t('scm.options')}
         aria-label={t('scm.options')}
         className={`relative rounded p-1 ${
           optionsOpen ? 'bg-ink/10 text-ink' : 'text-muted hover:bg-ink/5 hover:text-ink'
@@ -212,8 +268,9 @@ function ScmHeader(): JSX.Element {
         {!optionsOpen && filtered && (
           <span className="absolute top-1 right-1 size-1.5 rounded-full bg-accent" />
         )}
-      </button>
-      {optionsOpen && (
+        </button>
+      )}
+      {tab === 'changes' && optionsOpen && (
         <ScmOptionsPopover
           groups={tree.scmGroups}
           counts={counts}

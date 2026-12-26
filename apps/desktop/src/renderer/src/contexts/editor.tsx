@@ -46,6 +46,8 @@ export interface DiffTab {
   origPath: string | null
   from: DiffSource
   to: DiffSource
+  /** Preview only: hunk staging actions are hidden (used for ignored changes). */
+  readOnly?: boolean
 }
 
 export interface CommitTab {
@@ -196,7 +198,7 @@ interface EditorContextValue {
   openFile: (path: string, options?: { preview?: boolean; line?: number }) => void
   /** Moves an open file tab to a new path after the file was renamed on disk. */
   remapFileTab: (oldPath: string, newPath: string) => void
-  openDiff: (repo: RepoTabInfo, spec: ScmDiffSpec, options?: { preview?: boolean }) => void
+  openDiff: (repo: RepoTabInfo, spec: ScmDiffSpec, options?: { preview?: boolean; readOnly?: boolean }) => void
   openCommitDiff: (input: OpenCommitInput) => void
   /** Opens (or activates) the tab comparing two workspace files. */
   openCompare: (firstPath: string, secondPath: string) => void
@@ -400,7 +402,7 @@ export function EditorProvider({ children }: { children: ReactNode }): JSX.Eleme
   }, [applyNav])
 
   const openDiff = useCallback(
-    (repo: RepoTabInfo, spec: ScmDiffSpec, options?: { preview?: boolean }) => {
+    (repo: RepoTabInfo, spec: ScmDiffSpec, options?: { preview?: boolean; readOnly?: boolean }) => {
       setState((current) => {
         const id = diffTabId(repo.gitDir, spec.path)
         const index = current.tabs.findIndex((tab) => tab.id === id)
@@ -411,7 +413,8 @@ export function EditorProvider({ children }: { children: ReactNode }): JSX.Eleme
           path: spec.path,
           origPath: spec.origPath ?? null,
           from: spec.from,
-          to: spec.to
+          to: spec.to,
+          ...(options?.readOnly === true ? { readOnly: true } : {})
         }
         if (index >= 0) {
           const tabs = [...current.tabs]

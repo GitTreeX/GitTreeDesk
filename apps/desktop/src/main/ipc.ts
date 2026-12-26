@@ -78,6 +78,9 @@ export function createEventBroadcaster(): EventBroadcaster {
         case 'issues':
           broadcast('workspace:issues', { root: event.root, issues: event.issues })
           break
+        case 'configChanged':
+          broadcast('workspace:configChanged', { root: event.root, config: event.config })
+          break
         case 'degraded':
           broadcast('watcher:degraded', {
             root: event.root,
@@ -172,6 +175,7 @@ function createHandlers(
     'workspace:close': () => service.close(),
     'workspace:recent': () => ({ workspaces: service.recent() }),
     'workspace:rescan': (request) => service.rescan(request.dirs, request.raiseBudget === true),
+    'workspace:setIgnoredChanges': (request) => service.setIgnoredChanges(request),
     'workspace:pick': () => pickWorkspaceFolder(),
     'workspace:removeRecent': (request) => service.removeRecent(request.root),
     'git:status': (request) => service.getStatus(request),

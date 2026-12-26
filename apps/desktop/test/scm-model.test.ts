@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { RepoRecord, RepoStatus } from '@gitreedesk/shared'
 import {
+  buildIgnoredModel,
   buildScmModel,
   DEFAULT_SCM_GROUPS,
   groupCollapseKey,
@@ -243,5 +244,40 @@ describe('row reshape helpers via model', () => {
     const row = model[0]?.groups[0]?.rows[0]
     expect(row?.name).toBe('笔记.md')
     expect(row?.dir).toBe('content/中文 文档')
+  })
+})
+
+describe('ignored changes', () => {
+  it('hides ignored paths from the change list', () => {
+    const repo = record({ path: '/ws/app' })
+    const model = buildScmModel(
+      options({
+        records: [repo],
+        statusFor: () =>
+          status({
+            unstaged: [
+              { path: '.env', kind: 'modified' },
+              { path: 'src/a.ts', kind: 'modified' }
+            ],
+            untracked: ['todo-notes.md']
+          }),
+        ignoredFor: () => ['.env', 'todo-*.md']
+      })
+    )
+    expect(model[0]?.groups.flatMap((group) => group.rows).map((row) => row.path)).toEqual(['src/a.ts'])
+  })
+
+  it('lists one entry per pattern with its matches and stale entries', () => {
+    const repo = record({ path: '/ws/app' })
+    const sections = buildIgnoredModel({
+      records: [repo],
+      statusFor: () => status({ unstaged: [{ path: '.env', kind: 'modified' }] }),
+      ignoredFor: () => ['.env', 'gone.log']
+    })
+    expect(sections).toHaveLength(1)
+    expect(sections[0]?.entries.map((entry) => [entry.pattern, entry.stale, entry.rows.map((row) => row.path)])).toEqual([
+      ['.env', false, ['.env']],
+      ['gone.log', true, []]
+    ])
   })
 })

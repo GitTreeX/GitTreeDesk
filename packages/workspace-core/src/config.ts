@@ -1,6 +1,12 @@
-import { readFile } from 'node:fs/promises'
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import type { WorkspaceConfig, WorkspaceGroup, WorkspaceScanConfig } from '@gitreedesk/shared'
+import type {
+  WorkspaceConfig,
+  WorkspaceGroup,
+  WorkspaceIgnoredChanges,
+  WorkspaceScanConfig
+} from '@gitreedesk/shared'
+import { normalizeIgnoredPattern } from '@gitreedesk/shared'
 
 export const WORKSPACE_DIR = '.gitreedesk'
 export const WORKSPACE_CONFIG_FILE = 'workspace.json'
@@ -12,7 +18,7 @@ export const DEFAULT_SCAN: WorkspaceScanConfig = Object.freeze({
 })
 
 export function defaultWorkspaceConfig(name: string | null): WorkspaceConfig {
-  return { name, exclude: [], scan: { ...DEFAULT_SCAN }, groups: null }
+  return { name, exclude: [], scan: { ...DEFAULT_SCAN }, groups: null, ignoredChanges: {} }
 }
 
 export interface LoadedWorkspaceConfig {
@@ -93,6 +99,33 @@ function parseGroups(raw: unknown, issues: string[]): WorkspaceGroup[] | null {
   return groups.length > 0 ? groups : null
 }
 
+function parseIgnoredChanges(raw: unknown, issues: string[]): WorkspaceIgnoredChanges {
+  if (raw === undefined) return {}
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    issues.push('workspace.json: "ignoredChanges" must be an object; ignored')
+    return {}
+  }
+  const result: WorkspaceIgnoredChanges = {}
+  for (const [repo, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (!Array.isArray(value)) {
+      issues.push(`workspace.json: "ignoredChanges" entry for "${repo}" must be an array; ignored`)
+      continue
+    }
+    const patterns: string[] = []
+    for (const entry of value) {
+      if (typeof entry !== 'string') {
+        issues.push(`workspace.json: "ignoredChanges" for "${repo}" has a non-string pattern; entry ignored`)
+        continue
+      }
+      const normalized = normalizeIgnoredPattern(entry)
+      if (normalized === null) continue
+      if (!patterns.includes(normalized)) patterns.push(normalized)
+    }
+    if (patterns.length > 0) result[repo] = patterns
+  }
+  return result
+}
+
 /** Tolerant parse: unusable values fall back to defaults and are reported in `issues`. */
 export function parseWorkspaceConfig(raw: unknown, fallbackName: string): LoadedWorkspaceConfig {
   const issues: string[] = []
@@ -114,7 +147,8 @@ export function parseWorkspaceConfig(raw: unknown, fallbackName: string): Loaded
       name,
       exclude: parseExclude(record['exclude'], issues),
       scan: parseScan(record['scan'], issues),
-      groups: parseGroups(record['groups'], issues)
+      groups: parseGroups(record['groups'], issues),
+      ignoredChanges: parseIgnoredChanges(record['ignoredChanges'], issues)
     },
     issues
   }
@@ -142,4 +176,45 @@ export async function loadWorkspaceConfig(root: string): Promise<LoadedWorkspace
   }
 
   return parseWorkspaceConfig(raw, fallbackName)
+}
+
+/**
+ * Rewrites `workspace.json` through `mutate`, preserving keys this app does not know
+ * about, then reloads it. Throws when the existing file is not a JSON object so a
+ * broken file is never silently replaced.
+ */
+export async function updateWorkspaceConfig(
+  root: string,
+  mutate: (raw: Record<string, unknown>) => void
+): Promise<LoadedWorkspaceConfig> {
+  const dir = join(root, WORKSPACE_DIR)
+  const filePath = join(dir, WORKSPACE_CONFIG_FILE)
+
+  let raw: Record<string, unknown> = {}
+  let content: string | null = null
+  try {
+    content = await readFile(filePath, 'utf8')
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+  }
+  if (content !== null) {
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(content) as unknown
+    } catch {
+      throw new Error(`${WORKSPACE_CONFIG_FILE} is not valid JSON; fix or remove it before saving settings`)
+    }
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+      throw new Error(`${WORKSPACE_CONFIG_FILE} must contain a JSON object`)
+    }
+    raw = parsed as Record<string, unknown>
+  }
+
+  mutate(raw)
+
+  await mkdir(dir, { recursive: true })
+  const tempPath = `${filePath}.tmp`
+  await writeFile(tempPath, `${JSON.stringify(raw, null, 2)}\n`, 'utf8')
+  await rename(tempPath, filePath)
+  return loadWorkspaceConfig(root)
 }

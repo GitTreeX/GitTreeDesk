@@ -133,11 +133,20 @@ import type {
   SubmoduleInfo,
   TrustGrantRequest,
   UndoHint,
+  WorkspaceConfig,
   WorkspaceDescriptor,
+  WorkspaceIgnoredChanges,
   WorkspaceListFilesResponse,
+  WorkspaceSetIgnoredChangesRequest,
   WatchScopeKind
 } from '@gitreedesk/shared'
-import { findSettingDescriptor, sanitizeSettingValue } from '@gitreedesk/shared'
+import {
+  compileIgnoredPatterns,
+  findSettingDescriptor,
+  isIgnoredChange,
+  normalizeIgnoredPattern,
+  sanitizeSettingValue
+} from '@gitreedesk/shared'
 import {
   addRemote,
   addSubmodule,
@@ -237,6 +246,7 @@ import {
 } from '@gitreedesk/git-core'
 import {
   createPathMatcher,
+  updateWorkspaceConfig,
   WorkspaceSession,
   statusTargetFor,
   type RepoDiff,
@@ -385,6 +395,7 @@ export type WorkspaceServiceEvent =
   | { type: 'submoduleOutput'; root: string; gitDir: string; path: string; chunk: string }
   | { type: 'treeChanged'; root: string; paths: string[] }
   | { type: 'issues'; root: string; issues: string[] }
+  | { type: 'configChanged'; root: string; config: WorkspaceConfig }
   | { type: 'degraded'; root: string; kind: WatchScopeKind; dir: string; degraded: boolean }
   | { type: 'settingsChanged'; change: SettingsChange }
   | { type: 'keybindingsChanged'; change: KeybindingChange }
@@ -648,6 +659,86 @@ export class WorkspaceService {
     return null
   }
 
+  /**
+   * Replaces the "ignored for now" patterns of one checkout in `workspace.json`.
+   * Purely a local view setting: no Git state is touched, and the write is atomic.
+   */
+  async setIgnoredChanges(
+    request: WorkspaceSetIgnoredChangesRequest
+  ): Promise<{ config: WorkspaceConfig }> {
+    const session = this.#requireSession()
+    const patterns: string[] = []
+    for (const raw of request.patterns) {
+      const normalized = normalizeIgnoredPattern(raw)
+      if (normalized !== null && !patterns.includes(normalized)) patterns.push(normalized)
+    }
+    const next: WorkspaceIgnoredChanges = { ...session.config.ignoredChanges }
+    if (patterns.length === 0) delete next[request.repo]
+    else next[request.repo] = patterns
+
+    const loaded = await updateWorkspaceConfig(session.root, (raw) => {
+      if (Object.keys(next).length === 0) delete raw['ignoredChanges']
+      else raw['ignoredChanges'] = next
+    })
+    session.setConfig(loaded.config)
+    this.#emit({ type: 'configChanged', root: session.root, config: loaded.config })
+    return { config: loaded.config }
+  }
+
+  #ignoredPatternsFor(record: RepoRecord): readonly string[] {
+    return this.#requireSession().config.ignoredChanges[record.relPath] ?? []
+  }
+
+  /**
+   * `git add -A` minus paths set aside as ignored. Ignored patterns can be globs, so
+   * the current change list is the source of truth for what to stage instead of
+   * trying to express exclusions as pathspecs.
+   */
+  async #stageAllExceptIgnored(record: RepoRecord, repoPath: string): Promise<void> {
+    const patterns = this.#ignoredPatternsFor(record)
+    if (patterns.length === 0) {
+      await gitStageAll(repoPath)
+      return
+    }
+    const matches = compileIgnoredPatterns(patterns)
+    const status = await readStatus({
+      repoPath,
+      gitDir: record.gitDir,
+      commonDir: record.commonDir
+    })
+    const paths = new Set<string>()
+    for (const change of [...status.staged, ...status.unstaged]) {
+      if (!isIgnoredChange(matches, change)) paths.add(change.path)
+    }
+    for (const entry of status.conflicted) paths.add(entry.path)
+    for (const path of status.untracked) {
+      if (!matches(path)) paths.add(path)
+    }
+    if (paths.size === 0) return
+    await gitStagePaths(repoPath, [...paths])
+  }
+
+  /** Drops ignored paths that something else staged, so a commit never carries them. */
+  async #unstageIgnoredStaged(record: RepoRecord, repoPath: string): Promise<void> {
+    const patterns = this.#ignoredPatternsFor(record)
+    if (patterns.length === 0) return
+    const matches = compileIgnoredPatterns(patterns)
+    const status = await readStatus({
+      repoPath,
+      gitDir: record.gitDir,
+      commonDir: record.commonDir,
+      untracked: 'no'
+    })
+    const paths = new Set<string>()
+    for (const change of status.staged) {
+      if (!isIgnoredChange(matches, change)) continue
+      paths.add(change.path)
+      if (change.origPath !== undefined) paths.add(change.origPath)
+    }
+    if (paths.size === 0) return
+    await gitUnstagePaths(repoPath, [...paths])
+  }
+
   /** Fresh status read for one checkout (the interactive path, no fingerprint skip). */
   async getStatus(request: GitStatusRequest): Promise<{ status: RepoStatus }> {
     const session = this.#requireSession()
@@ -691,7 +782,10 @@ export class WorkspaceService {
   /** Stages the current content of the paths (additions, edits, deletions). */
   async gitStage(request: GitPathsRequest): Promise<null> {
     const record = this.#requireWriteCheckout(request.gitDir)
-    await this.#gitOperation(record, (repoPath) => gitStagePaths(repoPath, request.paths))
+    const matches = compileIgnoredPatterns(this.#ignoredPatternsFor(record))
+    const paths = request.paths.filter((path) => !matches(path))
+    if (paths.length === 0) return null
+    await this.#gitOperation(record, (repoPath) => gitStagePaths(repoPath, paths))
     return null
   }
 
@@ -711,7 +805,7 @@ export class WorkspaceService {
 
   async gitStageAll(request: GitCheckoutRequest): Promise<null> {
     const record = this.#requireWriteCheckout(request.gitDir)
-    await this.#gitOperation(record, (repoPath) => gitStageAll(repoPath))
+    await this.#gitOperation(record, (repoPath) => this.#stageAllExceptIgnored(record, repoPath))
     return null
   }
 
@@ -768,7 +862,8 @@ export class WorkspaceService {
     const record = this.#requireWriteCheckout(request.gitDir)
     const suppressHooks = !this.#workspaces.isTrusted(session.root)
     return await this.#gitOperation(record, async (repoPath) => {
-      if (request.stageAll === true) await gitStageAll(repoPath)
+      await this.#unstageIgnoredStaged(record, repoPath)
+      if (request.stageAll === true) await this.#stageAllExceptIgnored(record, repoPath)
       return await createCommit({
         repoPath,
         message: request.message,

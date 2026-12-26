@@ -56,6 +56,7 @@ import {
 
 const NO_RECORDS: readonly RepoRecord[] = []
 const NO_ROWS: FlatItem[] = []
+const NO_PATTERNS: readonly string[] = []
 
 const LETTER_TONE: Record<string, string> = {
   M: 'text-warn',
@@ -131,7 +132,7 @@ async function invokeBatches(
 
 export function ScmView(): JSX.Element {
   const { t } = useTranslation()
-  const { descriptor, statuses } = useWorkspace()
+  const { descriptor, statuses, setIgnoredChanges } = useWorkspace()
   const tree = useTreeUi()
   const editor = useEditor()
   const repoUi = useReposUi()
@@ -158,6 +159,12 @@ export function ScmView(): JSX.Element {
     [statuses]
   )
 
+  const ignoredChanges = descriptor?.config.ignoredChanges
+  const ignoredPatternsFor = useCallback(
+    (record: RepoRecord): readonly string[] => ignoredChanges?.[record.relPath] ?? NO_PATTERNS,
+    [ignoredChanges]
+  )
+
   const sections = useMemo(
     () =>
       buildScmModel({
@@ -166,9 +173,18 @@ export function ScmView(): JSX.Element {
         isSelected: tree.isScmSelected,
         onlySelected: tree.scmOnlySelected,
         groups: tree.scmGroups,
-        untrackedLimitFor: (key) => untrackedLimits.get(key) ?? UNTRACKED_PAGE
+        untrackedLimitFor: (key) => untrackedLimits.get(key) ?? UNTRACKED_PAGE,
+        ignoredFor: ignoredPatternsFor
       }),
-    [records, statusFor, tree.isScmSelected, tree.scmOnlySelected, tree.scmGroups, untrackedLimits]
+    [
+      records,
+      statusFor,
+      tree.isScmSelected,
+      tree.scmOnlySelected,
+      tree.scmGroups,
+      untrackedLimits,
+      ignoredPatternsFor
+    ]
   )
 
   const hiddenGroups = useMemo(
@@ -331,6 +347,36 @@ export function ScmView(): JSX.Element {
       })()
     },
     []
+  )
+
+  const ignoreForNow = useCallback(
+    (picked: readonly FlatItem[]): void => {
+      const candidates = picked.filter((entry) => entry.row.group !== 'conflicts')
+      if (candidates.length === 0) return
+      void (async () => {
+        // Staged changes would still ride along with a commit, so take them out of the index first.
+        const staged = candidates.filter((entry) => entry.row.group === 'staged')
+        await invokeBatches(
+          collectBatches(staged, (row) => unstagePathspecs([row])),
+          'git:unstage'
+        )
+        const byRepo = new Map<string, { relPath: string; patterns: Set<string> }>()
+        for (const entry of candidates) {
+          const record = entry.section.record
+          const bucket = byRepo.get(record.gitDir) ?? {
+            relPath: record.relPath,
+            patterns: new Set<string>(descriptor?.config.ignoredChanges[record.relPath] ?? [])
+          }
+          bucket.patterns.add(entry.row.path)
+          byRepo.set(record.gitDir, bucket)
+        }
+        for (const bucket of byRepo.values()) {
+          await setIgnoredChanges(bucket.relPath, [...bucket.patterns])
+        }
+        notify({ message: t('scm.ignoredNotice', { count: candidates.length }) })
+      })().catch((error: unknown) => notifyError(error instanceof Error ? error.message : String(error)))
+    },
+    [descriptor, setIgnoredChanges, t]
   )
 
   const ignoreRow = useCallback(
@@ -653,6 +699,10 @@ export function ScmView(): JSX.Element {
     if (untracked) {
       menu.push({ label: t('scm.ignore'), onSelect: () => ignoreRow(item) })
     }
+    menu.push({
+      label: t('scm.ignoreForNow'),
+      onSelect: () => ignoreForNow(picked)
+    })
     const stashPaths = [
       ...new Set(
         picked

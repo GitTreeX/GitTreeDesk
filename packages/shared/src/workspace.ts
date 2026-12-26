@@ -1,3 +1,5 @@
+import type { WorkspaceIgnoredChanges } from './ignored-changes'
+
 export type RepoKind = 'repository' | 'worktree' | 'bare'
 
 /** Watcher scopes: repository discovery, git directories, and working trees. */
@@ -52,6 +54,8 @@ export interface WorkspaceConfig {
   scan: WorkspaceScanConfig
   /** `null` when not configured; groups are then derived from the first path segment. */
   groups: WorkspaceGroup[] | null
+  /** Local changes set aside from Source Control; keyed by checkout relPath, never committed. */
+  ignoredChanges: WorkspaceIgnoredChanges
 }
 
 export interface DiscoveryStats {

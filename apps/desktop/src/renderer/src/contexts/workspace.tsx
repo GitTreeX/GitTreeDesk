@@ -36,6 +36,7 @@ interface WorkspaceContextValue {
   close: () => Promise<void>
   refresh: () => Promise<void>
   rescan: (options?: { raiseBudget?: boolean }) => Promise<void>
+  setIgnoredChanges: (repo: string, patterns: string[]) => Promise<void>
   setTrusted: (trusted: boolean) => Promise<void>
   clearError: () => void
 }
@@ -152,6 +153,15 @@ export function WorkspaceProvider({ children }: { children: ReactNode }): JSX.El
     [refresh]
   )
 
+  const setIgnoredChanges = useCallback(async (repo: string, patterns: string[]) => {
+    try {
+      const { config } = await api.invoke('workspace:setIgnoredChanges', { repo, patterns })
+      setDescriptor((current) => (current === null ? current : { ...current, config }))
+    } catch (error) {
+      setLastError(errorMessage(error))
+    }
+  }, [])
+
   const setTrusted = useCallback(async (trusted: boolean) => {
     try {
       await api.invoke('trust:grant', { trusted })
@@ -187,6 +197,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }): JSX.El
         if (event.root !== rootRef.current) return
         setDescriptor((current) => (current === null ? current : { ...current, issues: event.issues }))
       }),
+      api.on('workspace:configChanged', (event) => {
+        if (event.root !== rootRef.current) return
+        setDescriptor((current) => (current === null ? current : { ...current, config: event.config }))
+      }),
       api.on('watcher:degraded', (event) => {
         if (event.root !== rootRef.current) return
         setDegraded((current) => {
@@ -219,6 +233,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }): JSX.El
       close,
       refresh,
       rescan,
+      setIgnoredChanges,
       setTrusted,
       clearError
     }),
@@ -233,6 +248,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }): JSX.El
       close,
       refresh,
       rescan,
+      setIgnoredChanges,
       setTrusted,
       clearError
     ]

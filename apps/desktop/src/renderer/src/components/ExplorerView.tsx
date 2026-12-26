@@ -1,7 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX, type KeyboardEvent, type MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import type { DiffSource, FileChange, FsEntry, GitRef, RepoRecord } from '@gitreedesk/shared'
+import {
+  filterStatusByIgnored,
+  type DiffSource,
+  type FileChange,
+  type FsEntry,
+  type GitRef,
+  type RepoRecord,
+  type RepoStatus
+} from '@gitreedesk/shared'
 import { api } from '../api'
 import { isEditableTarget } from '../commands/keybinding'
 import { repoInfoOf, useEditor, baseName } from '../contexts/editor'
@@ -70,6 +78,18 @@ interface FolderCompare {
 export function ExplorerView(): JSX.Element {
   const { t } = useTranslation()
   const { descriptor, statuses, open: openWorkspace } = useWorkspace()
+  const ignoredChanges = descriptor?.config.ignoredChanges
+  const statusForDisplay = useCallback(
+    (record: RepoRecord): RepoStatus | null => {
+      const raw = statuses.get(record.gitDir)?.status ?? null
+      if (raw === null) return null
+      const patterns = ignoredChanges?.[record.relPath]
+      return patterns !== undefined && patterns.length > 0
+        ? filterStatusByIgnored(raw, patterns)
+        : raw
+    },
+    [statuses, ignoredChanges]
+  )
   const tree = useTreeUi()
   const editor = useEditor()
   const terminal = useTerminal()
@@ -717,7 +737,7 @@ export function ExplorerView(): JSX.Element {
             const row = rows[item.index]
             if (row === undefined) return null
             const record = recordByPath.get(row.path)
-            const status = record === undefined ? null : (statuses.get(record.gitDir)?.status ?? null)
+            const status = record === undefined ? null : statusForDisplay(record)
             const isCursor = item.index === cursorIndex
             const isCompareBase = compareBase === row.path
             return (

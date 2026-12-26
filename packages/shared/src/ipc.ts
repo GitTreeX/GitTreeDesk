@@ -70,6 +70,13 @@ export interface WorkspaceRescanRequest {
   raiseBudget?: boolean
 }
 
+export interface WorkspaceSetIgnoredChangesRequest {
+  /** Checkout relPath (workspace-relative POSIX; `''` for the root checkout). */
+  repo: string
+  /** Full pattern list for that checkout; an empty list removes the entry. */
+  patterns: string[]
+}
+
 export interface GitStatusRequest {
   /** Checkout key: the record's git dir. */
   gitDir: string
@@ -1054,6 +1061,11 @@ export interface IssuesEvent {
   issues: string[]
 }
 
+export interface WorkspaceConfigChangedEvent {
+  root: string
+  config: WorkspaceConfig
+}
+
 export interface WatcherDegradedEvent {
   root: string
   kind: WatchScopeKind
@@ -1243,6 +1255,10 @@ export interface InvokeMap {
   'workspace:close': { request: undefined; response: null }
   'workspace:recent': { request: undefined; response: { workspaces: RecentWorkspace[] } }
   'workspace:rescan': { request: WorkspaceRescanRequest; response: null }
+  'workspace:setIgnoredChanges': {
+    request: WorkspaceSetIgnoredChangesRequest
+    response: { config: WorkspaceConfig }
+  }
   'workspace:pick': { request: undefined; response: { path: string | null } }
   'workspace:removeRecent': { request: WorkspaceRemoveRecentRequest; response: null }
   'git:status': { request: GitStatusRequest; response: { status: RepoStatus } }
@@ -1382,6 +1398,7 @@ export interface EventMap {
   'git:submoduleOutput': SubmoduleOutputEvent
   'fs:changed': TreeChangedEvent
   'workspace:issues': IssuesEvent
+  'workspace:configChanged': WorkspaceConfigChangedEvent
   'watcher:degraded': WatcherDegradedEvent
   'settings:changed': SettingsChangedEvent
   'keybindings:changed': KeybindingsChangedEvent
@@ -1407,6 +1424,7 @@ export const INVOKE_CHANNELS = [
   'workspace:close',
   'workspace:recent',
   'workspace:rescan',
+  'workspace:setIgnoredChanges',
   'workspace:pick',
   'workspace:removeRecent',
   'git:status',
@@ -1543,6 +1561,7 @@ export const EVENT_CHANNELS = [
   'git:submoduleOutput',
   'fs:changed',
   'workspace:issues',
+  'workspace:configChanged',
   'watcher:degraded',
   'settings:changed',
   'keybindings:changed',

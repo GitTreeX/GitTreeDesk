@@ -1,6 +1,7 @@
 export * from './api'
 export * from './conflicts'
 export * from './git'
+export * from './ignored-changes'
 export * from './ipc'
 export * from './settings-surface'
 export * from './terminal'

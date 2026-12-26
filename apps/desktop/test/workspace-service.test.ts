@@ -1680,4 +1680,43 @@ describe('submodule operations', () => {
     ])
     expect((await git(repo, ['log', '--format=%s'])).trim().split('\n')).toEqual(['add app', 'init'])
   }, 60_000)
+
+  it('keeps ignored changes out of stage-all and commits', async () => {
+    const root = await tempDir('gtd-svc-ignore-')
+    const userData = await tempDir('gtd-svc-data-')
+    const repo = join(root, 'app')
+    await initRepo(repo)
+    await writeFile(join(repo, '.env'), 'LOCAL=1\n')
+    await commitAll(repo, 'add env')
+
+    await writeFile(join(repo, '.env'), 'LOCAL=2\n')
+    await writeFile(join(repo, 'todo-notes.md'), 'temp\n')
+    await writeFile(join(repo, 'app.ts'), 'export const b = 2\n')
+
+    const events: WorkspaceServiceEvent[] = []
+    const instance = service(userData, events)
+    const descriptor = await instance.open(root)
+    const gitDir = descriptor.records[0]?.gitDir ?? ''
+    expect(gitDir).not.toBe('')
+
+    await instance.setIgnoredChanges({ repo: 'app', patterns: ['.env', 'todo-*.md'] })
+    expect(events.some((event) => event.type === 'configChanged')).toBe(true)
+    const rawConfig = JSON.parse(await readFile(join(root, '.gitreedesk', 'workspace.json'), 'utf8'))
+    expect(rawConfig.ignoredChanges).toEqual({ app: ['.env', 'todo-*.md'] })
+
+    await instance.gitStageAll({ gitDir })
+    expect((await git(repo, ['diff', '--cached', '--name-only'])).trim()).toBe('app.ts')
+
+    // Something else staged the ignored file: committing must still leave it out.
+    await git(repo, ['add', '.env'])
+    const { sha } = await instance.gitCommit({ gitDir, message: 'real change' })
+    expect(sha.length).toBeGreaterThan(0)
+    const committed = (await git(repo, ['show', '--name-only', '--format=', 'HEAD'])).trim()
+    expect(committed).toBe('app.ts')
+    expect((await readFile(join(repo, '.env'), 'utf8')).trim()).toBe('LOCAL=2')
+
+    // Removing the entry brings the change back into scope.
+    await instance.setIgnoredChanges({ repo: 'app', patterns: [] })
+    expect(JSON.parse(await readFile(join(root, '.gitreedesk', 'workspace.json'), 'utf8')).ignoredChanges).toBeUndefined()
+  }, 60_000)
 })

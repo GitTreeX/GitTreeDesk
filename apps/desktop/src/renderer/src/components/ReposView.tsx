@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX, type KeyboardEvent, type MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import type { RepoRecord, RepoStatus } from '@gitreedesk/shared'
+import { filterStatusByIgnored, type RepoRecord, type RepoStatus } from '@gitreedesk/shared'
 import { isEditableTarget } from '../commands/keybinding'
 import { useOperations } from '../contexts/operations-context'
 import { useReposUi } from '../contexts/repos'
@@ -48,9 +48,17 @@ export function ReposView(): JSX.Element {
   const [menu, setMenu] = useState<{ x: number; y: number; node: RepoNode } | null>(null)
   const [selecting, setSelecting] = useState(false)
 
+  const ignoredChanges = descriptor?.config.ignoredChanges
   const statusFor = useCallback(
-    (record: RepoRecord): RepoStatus | null => statuses.get(record.gitDir)?.status ?? null,
-    [statuses]
+    (record: RepoRecord): RepoStatus | null => {
+      const raw = statuses.get(record.gitDir)?.status ?? null
+      if (raw === null) return null
+      const patterns = ignoredChanges?.[record.relPath]
+      return patterns !== undefined && patterns.length > 0
+        ? filterStatusByIgnored(raw, patterns)
+        : raw
+    },
+    [statuses, ignoredChanges]
   )
 
   const expanded = useMemo<ReadonlySet<string> | null>(() => {

@@ -22,6 +22,7 @@ const config = (overrides: Partial<WorkspaceConfig> = {}): WorkspaceConfig => ({
   exclude: [],
   scan: { maxDepth: 8, maxEntries: 200_000, followSymlinks: false },
   groups: null,
+  ignoredChanges: {},
   ...overrides
 })
 

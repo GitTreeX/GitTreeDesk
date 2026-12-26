@@ -53,6 +53,15 @@ export const invokeSchemas = {
     raiseBudget: z.boolean().optional()
   }),
   'workspace:pick': z.undefined(),
+  'workspace:setIgnoredChanges': z.object({
+    repo: z
+      .string()
+      .max(4096)
+      .refine((value) => !value.includes('\\') && !/[\u0000-\u001f]/.test(value), {
+        message: 'must be a workspace-relative POSIX path'
+      }),
+    patterns: z.array(z.string().min(1).max(1024)).max(256)
+  }),
   'workspace:removeRecent': z.object({ root: pathString }),
   'git:status': z.object({ gitDir: pathString, refresh: z.boolean().optional() }),
   'git:stage': z.object({ gitDir: pathString, paths: z.array(repoRelPath).min(1).max(1024) }),

@@ -116,7 +116,10 @@ export function FileDiffView({ tab }: { tab: DiffTab | CommitTab }): JSX.Element
   const ignoreStaleUntilRef = useRef(0)
   const parsedRef = useRef<ParsedPatch>(parsePatch(''))
   const sources = useMemo(() => sourcesOf(tab), [tab])
-  const hunkActions = useMemo(() => hunkActionsFor(sources.from, sources.to), [sources])
+  const hunkActions = useMemo(
+    () => (tab.kind === 'diff' && tab.readOnly === true ? null : hunkActionsFor(sources.from, sources.to)),
+    [sources, tab]
+  )
   const gitDir = tab.repo.gitDir
   const filePath = tab.path
   const origPath = tab.origPath

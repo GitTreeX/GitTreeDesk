@@ -1,4 +1,12 @@
-import type { ChangeKind, RepoOperationKind, RepoRecord, RepoStatus } from '@gitreedesk/shared'
+import {
+  compileIgnoredPatterns,
+  filterStatusByIgnored,
+  isIgnoredChange,
+  type ChangeKind,
+  type RepoOperationKind,
+  type RepoRecord,
+  type RepoStatus
+} from '@gitreedesk/shared'
 import { checkoutKey } from './repos-model'
 
 export type ScmGroup = 'conflicts' | 'staged' | 'unstaged' | 'untracked'
@@ -80,6 +88,8 @@ export interface ScmModelOptions {
   groups: ScmGroupVisibility
   /** Per-repository untracked cap; defaults to {@link UNTRACKED_PAGE}. */
   untrackedLimitFor?: (key: string) => number
+  /** "Ignored for now" patterns for a checkout; those changes count as absent. */
+  ignoredFor?: (record: RepoRecord) => readonly string[]
 }
 
 function nameOf(path: string): string {
@@ -121,8 +131,10 @@ export function buildScmModel(options: ScmModelOptions): ScmRepoSection[] {
   const sections: ScmRepoSection[] = []
 
   for (const record of records) {
-    const status = options.statusFor(record)
-    if (status === null) continue
+    const raw = options.statusFor(record)
+    if (raw === null) continue
+    const ignored = options.ignoredFor?.(record) ?? []
+    const status = ignored.length > 0 ? filterStatusByIgnored(raw, ignored) : raw
 
     const key = checkoutKey(record)
     const counts: Record<ScmGroup, number> = {
@@ -178,6 +190,62 @@ export function buildScmModel(options: ScmModelOptions): ScmRepoSection[] {
     sections.push({ key, record, operation: status.operation, groups, counts })
   }
 
+  return sections
+}
+
+/** One ignored pattern and whatever changes it currently covers (empty when stale). */
+export interface IgnoredChangeEntry {
+  pattern: string
+  rows: ScmRow[]
+  /** True when nothing in the current status matches the pattern any more. */
+  stale: boolean
+}
+
+export interface IgnoredRepoSection {
+  key: string
+  record: RepoRecord
+  entries: IgnoredChangeEntry[]
+}
+
+/**
+ * Rows for the "Ignored for now" tab: one section per checkout with configured
+ * patterns, each pattern showing the raw changes it hides so the user can preview
+ * them and restore. Conflicts are never ignored and therefore never listed here.
+ */
+export function buildIgnoredModel(options: {
+  records: readonly RepoRecord[]
+  statusFor: (record: RepoRecord) => RepoStatus | null
+  ignoredFor: (record: RepoRecord) => readonly string[]
+}): IgnoredRepoSection[] {
+  const records = [...options.records].sort((a, b) => a.relPath.localeCompare(b.relPath))
+  const sections: IgnoredRepoSection[] = []
+  for (const record of records) {
+    const patterns = [...new Set(options.ignoredFor(record).filter((pattern) => pattern.length > 0))]
+    if (patterns.length === 0) continue
+    const status = options.statusFor(record)
+    const entries: IgnoredChangeEntry[] = patterns.map((pattern) => {
+      const matches = compileIgnoredPatterns([pattern])
+      const rows: ScmRow[] = []
+      if (status !== null) {
+        for (const change of status.staged) {
+          if (isIgnoredChange(matches, change)) {
+            rows.push(makeRow('staged', change.path, change.kind, change.origPath))
+          }
+        }
+        for (const change of status.unstaged) {
+          if (isIgnoredChange(matches, change)) {
+            rows.push(makeRow('unstaged', change.path, change.kind, change.origPath))
+          }
+        }
+        for (const path of status.untracked) {
+          if (matches(path)) rows.push(makeRow('untracked', path, 'untracked'))
+        }
+      }
+      const sorted = byPath(rows)
+      return { pattern, rows: sorted, stale: sorted.length === 0 }
+    })
+    sections.push({ key: checkoutKey(record), record, entries })
+  }
   return sections
 }
 
