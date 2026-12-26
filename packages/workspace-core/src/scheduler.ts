@@ -18,7 +18,11 @@ export function statusTargetFor(record: RepoRecord): StatusTarget {
   return { repoId: record.id, path: record.path, gitDir: record.gitDir, commonDir: record.commonDir }
 }
 
-export type StatusReason = 'interactive' | 'event' | 'poll' | 'warmup'
+/**
+ * `fallback` is a degraded watcher scope's poll: it is the only change signal for that
+ * scope, so it never trusts the git-dir fingerprint (which cannot see working-tree edits).
+ */
+export type StatusReason = 'interactive' | 'event' | 'poll' | 'warmup' | 'fallback'
 
 export interface StatusRequestOptions {
   reason?: StatusReason

@@ -110,6 +110,25 @@ describe('StatusScheduler', () => {
   )
 
   it(
+    're-reads on a degraded-scope fallback after a working-tree edit',
+    async () => {
+      const { target, path } = await repoFixture()
+      const s = scheduler()
+
+      const warm = await s.request(target, { reason: 'warmup' })
+      expect(warm.unstaged).toEqual([])
+
+      await writeFile(join(path, 'readme.md'), 'changed\n')
+
+      // The git-dir fingerprint is unchanged by a working-tree edit; a fallback poll
+      // must still produce a fresh read because it is the degraded scope's only signal.
+      const fallback = await s.request(target, { reason: 'fallback' })
+      expect(fallback.unstaged.map((entry) => entry.path)).toEqual(['readme.md'])
+    },
+    30_000
+  )
+
+  it(
     'coalesces rapid event requests into one debounced read',
     async () => {
       const { target } = await repoFixture()

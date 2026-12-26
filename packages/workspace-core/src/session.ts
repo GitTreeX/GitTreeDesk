@@ -1,5 +1,5 @@
 import { realpath } from 'node:fs/promises'
-import { dirname, resolve } from 'node:path'
+import { resolve } from 'node:path'
 import type { DiscoveryResult, DiscoveryStats, RepoRecord, RepoStatus, WorkspaceConfig } from '@gitreedesk/shared'
 import type { GitPool } from '@gitreedesk/git-core'
 import { loadWorkspaceConfig } from './config'
@@ -297,7 +297,9 @@ export class WorkspaceSession {
   }
 
   #refreshGitDirs(batches: readonly GitDirChangeBatch[], reason: 'event' | 'poll'): void {
-    const requestReason: StatusReason = reason === 'poll' ? 'poll' : 'event'
+    // A degraded scope's poll is its only change signal: force a full read instead of
+    // letting the git-dir fingerprint skip working-tree edits.
+    const requestReason: StatusReason = reason === 'poll' ? 'fallback' : 'event'
     const records = this.registry.all
     const targets = new Map<string, RepoRecord>()
 
@@ -320,8 +322,10 @@ export class WorkspaceSession {
     const seen = new Set<string>()
 
     for (const path of paths) {
-      const dir = toPosix(dirname(path))
-      const record = this.#ownerOf(dir, records)
+      // Event paths are files; a degraded tree scope polls with its directory. Matching
+      // the path itself covers both (a checkout root or anything beneath it).
+      const entry = toPosix(path)
+      const record = this.#ownerOf(entry, records)
       if (record === undefined || seen.has(record.gitDir)) continue
       seen.add(record.gitDir)
       void this.#requestStatus(record, 'event')
