@@ -17,9 +17,19 @@ import { ReposView } from './ReposView'
 import { ScmOptionsPopover } from './ScmOptionsPopover'
 import { ScmView } from './ScmView'
 import { ViewOptionsPopover } from './ViewOptionsPopover'
-import { CollapseAllIcon, ExpandAllIcon, SlidersIcon } from './icons'
+import {
+  CollapseAllIcon,
+  ExpandAllIcon,
+  FolderIcon,
+  RepoIcon,
+  SlidersIcon
+} from './icons'
 
 const VIEWS: readonly TreeViewKind[] = ['explorer', 'repos']
+const VIEW_ICON: Record<TreeViewKind, typeof FolderIcon> = {
+  explorer: FolderIcon,
+  repos: RepoIcon
+}
 const NO_RECORDS: readonly RepoRecord[] = []
 
 export function ExplorerSidebar(): JSX.Element {
@@ -65,20 +75,25 @@ function TreeHeader(): JSX.Element {
         aria-label={t('view.explorer')}
         className="flex items-center rounded-md bg-ink/5 p-0.5"
       >
-        {VIEWS.map((view) => (
-          <button
-            key={view}
-            type="button"
-            role="tab"
-            aria-selected={tree.view === view}
-            className={`rounded px-2 py-0.5 text-xs ${
-              tree.view === view ? 'bg-panel text-ink shadow-sm' : 'text-muted hover:text-ink'
-            }`}
-            onClick={() => tree.setView(view)}
-          >
-            {t(`view.${view}`)}
-          </button>
-        ))}
+        {VIEWS.map((view) => {
+          const Icon = VIEW_ICON[view]
+          const selected = tree.view === view
+          return (
+            <button
+              key={view}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              className={`flex items-center gap-1 rounded px-2 py-0.5 text-xs ${
+                selected ? 'bg-panel text-ink shadow-sm' : 'text-muted hover:text-ink'
+              }`}
+              onClick={() => tree.setView(view)}
+            >
+              <Icon className={`size-3.5 shrink-0 ${selected ? 'text-accent' : ''}`} />
+              {t(`view.${view}`)}
+            </button>
+          )
+        })}
       </div>
       <span className="min-w-0 flex-1" />
       <button
