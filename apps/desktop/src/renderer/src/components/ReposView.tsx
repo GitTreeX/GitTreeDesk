@@ -313,6 +313,7 @@ export function ReposView({
     }
     setCursorKey(key)
     setSelected(new Set([key]))
+    tree.requestScmReveal(node.record.path)
   }
 
   const repoMenu = useRepoMenu()

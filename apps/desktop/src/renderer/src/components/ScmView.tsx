@@ -163,11 +163,13 @@ export function ScmView(): JSX.Element {
   const [menu, setMenu] = useState<{ x: number; y: number; item: FlatItem } | null>(null)
   const [discardRows, setDiscardRows] = useState<FlatItem[] | null>(null)
   const [scrollTarget, setScrollTarget] = useState<string | null>(null)
+  const [repoScrollTarget, setRepoScrollTarget] = useState<string | null>(null)
   const [quickFilter, setQuickFilter] = useState<ScmQuickFilter>('changes')
   const [query, setQuery] = useState('')
   const anchorRef = useRef<string | null>(null)
   const listRef = useRef<HTMLDivElement | null>(null)
   const rowRefs = useRef(new Map<string, HTMLDivElement>())
+  const repoRefs = useRef(new Map<string, HTMLDivElement>())
 
   const statusFor = useCallback(
     (record: RepoRecord): RepoStatus | null => statuses.get(record.gitDir)?.status ?? null,
@@ -539,26 +541,43 @@ export function ScmView(): JSX.Element {
     if (item !== undefined) syncExplorer(item)
   }
 
-  // Selection requests from the Explorer: reveal and select matching rows without
-  // opening a diff or echoing a selection request back to the Explorer.
+  // Selection requests from the left views: reveal and select a matching changed row, or
+  // scroll to the owning repository section when the selected path itself has no change
+  // (for example clicking a repository in the Repos view or a clean file in the Explorer).
   const pendingScmReveal = tree.pendingScmReveal
   useEffect(() => {
     if (pendingScmReveal === null) return
     tree.consumeScmReveal()
+    const targetPath = pendingScmReveal.path
     const matches: FlatItem[] = []
     for (const section of sections) {
       for (const block of section.groups) {
         for (const row of block.rows) {
-          if (absPath(section.record, row.path) === pendingScmReveal) {
+          if (absPath(section.record, row.path) === targetPath) {
             matches.push({ id: itemId(section, row), section, row })
           }
         }
       }
     }
     if (matches.length === 0) {
+      let owner: ScmRepoSection | null = null
+      for (const section of sections) {
+        const base = section.record.path
+        if (targetPath !== base && !targetPath.startsWith(`${base}/`)) continue
+        if (owner === null || base.length > owner.record.path.length) owner = section
+      }
+      if (owner === null) {
+        setSelected(new Set())
+        setCursorId(null)
+        anchorRef.current = null
+        return
+      }
+      const collapsedKeys = new Set(tree.scmCollapsed)
+      if (collapsedKeys.delete(repoCollapseKey(owner.key))) tree.setScmCollapsed([...collapsedKeys])
       setSelected(new Set())
       setCursorId(null)
       anchorRef.current = null
+      setRepoScrollTarget(owner.key)
       return
     }
     const collapsedKeys = new Set(tree.scmCollapsed)
@@ -585,6 +604,14 @@ export function ScmView(): JSX.Element {
     setScrollTarget(null)
     element.scrollIntoView({ block: 'nearest' })
   }, [scrollTarget, items])
+
+  useEffect(() => {
+    if (repoScrollTarget === null) return
+    const element = repoRefs.current.get(repoScrollTarget)
+    if (element === undefined) return
+    setRepoScrollTarget(null)
+    element.scrollIntoView({ block: 'start' })
+  }, [repoScrollTarget, display])
 
   const openDiff = useCallback(
     (item: FlatItem, preview: boolean): void => {
@@ -933,7 +960,13 @@ export function ScmView(): JSX.Element {
             section.counts.unstaged +
             section.counts.untracked
           return (
-            <div key={section.key} className="border-b border-line">
+            <div
+                key={section.key}
+                ref={(element) => {
+                  if (element === null) repoRefs.current.delete(section.key)
+                  else repoRefs.current.set(section.key, element)
+                }}
+              className="border-b border-line">
               <div className="group/repo sticky top-0 z-10 flex h-8 items-center gap-1 border-b border-line bg-canvas pr-1 pl-1">
                 <button
                   type="button"

@@ -129,8 +129,8 @@ interface TreeUiContextValue {
   requestExplorerReveal: (path: string) => void
   requestExplorerSelection: (path: string) => void
   consumeExplorerReveal: () => void
-  /** Absolute path the Source Control view should select; set from the Explorer. */
-  pendingScmReveal: string | null
+  /** Absolute path the Source Control view should reveal or select; set from the left views. */
+  pendingScmReveal: ScmRevealRequest | null
   requestScmReveal: (path: string) => void
   consumeScmReveal: () => void
   /** Bumped to move keyboard focus into the Source Control list. */
@@ -141,6 +141,13 @@ interface TreeUiContextValue {
   reposActions: MutableRefObject<ReposActions | null>
   /** Set while a commit box has focus, so the commit command reaches it. */
   commitActions: MutableRefObject<CommitActions | null>
+}
+
+/** A left-view selection requesting the Source Control view to reveal its target. */
+export interface ScmRevealRequest {
+  path: string
+  /** Bumped per request so revealing the same path again still scrolls. */
+  ticket: number
 }
 
 const TreeUiContext = createContext<TreeUiContextValue | null>(null)
@@ -236,7 +243,7 @@ export function TreeUiProvider({ children }: { children: ReactNode }): JSX.Eleme
   const [quickPickOpen, setQuickPickOpen] = useState(false)
   const [pendingRepoFocus, setPendingRepoFocus] = useState<string | null>(null)
   const [pendingExplorerReveal, setPendingExplorerReveal] = useState<ExplorerRevealRequest | null>(null)
-  const [pendingScmReveal, setPendingScmReveal] = useState<string | null>(null)
+  const [pendingScmReveal, setPendingScmReveal] = useState<ScmRevealRequest | null>(null)
   const [scmFocusTicket, setScmFocusTicket] = useState(0)
   const explorerActions = useRef<ExplorerActions | null>(null)
   const scmActions = useRef<ScmActions | null>(null)
@@ -315,7 +322,11 @@ export function TreeUiProvider({ children }: { children: ReactNode }): JSX.Eleme
 
   const consumeExplorerReveal = useCallback(() => setPendingExplorerReveal(null), [])
 
-  const requestScmReveal = useCallback((path: string) => setPendingScmReveal(path), [])
+  const requestScmReveal = useCallback(
+    (path: string) =>
+      setPendingScmReveal((current) => ({ path, ticket: (current?.ticket ?? 0) + 1 })),
+    []
+  )
 
   const consumeScmReveal = useCallback(() => setPendingScmReveal(null), [])
 
