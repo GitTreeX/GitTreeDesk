@@ -93,6 +93,20 @@ export function hasActiveFilters(filters: RepoFilters): boolean {
 }
 
 /**
+ * The innermost checkout containing an absolute path. A repository or linked worktree
+ * nested inside another repository owns the files under its own folder.
+ */
+export function recordForPath(records: readonly RepoRecord[], path: string): RepoRecord | null {
+  let best: RepoRecord | null = null
+  for (const record of records) {
+    if (record.gitDir.length === 0) continue
+    if (path !== record.path && !path.startsWith(`${record.path}/`)) continue
+    if (best === null || record.path.length > best.path.length) best = record
+  }
+  return best
+}
+
+/**
  * Builds the logical tree: groups of top-level checkouts with linked worktrees
  * and submodule checkouts nested under the checkout that contains them.
  */

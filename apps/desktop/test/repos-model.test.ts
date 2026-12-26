@@ -6,6 +6,7 @@ import {
   isAheadBehind,
   isDirty,
   isSubmoduleRecord,
+  recordForPath,
   type RepoFilters,
   type ReposRow
 } from '../src/renderer/src/tree/repos-model'
@@ -324,6 +325,28 @@ describe('buildReposTree query filter', () => {
 
   it('returns no rows when nothing matches', () => {
     expect(buildReposTree(records, { ...baseOptions, query: 'zzz' })).toEqual([])
+  })
+})
+
+describe('recordForPath', () => {
+  it('picks the innermost checkout for paths inside a nested worktree', () => {
+    const outer = record({ path: '/ws/towerta', name: 'towerta' })
+    const nested = record({ path: '/ws/towerta/towerta-lib-core', name: 'towerta-lib-core' })
+    const worktree = record({
+      path: '/ws/towerta/workspace/agent/.git-worktree/towerta-lib-core-ui-state',
+      name: 'towerta-lib-core-ui-state',
+      kind: 'worktree',
+      id: nested.id,
+      parentId: nested.id
+    })
+    const records = [outer, nested, worktree]
+    const file = `${worktree.path}/native/state.ts`
+
+    expect(recordForPath(records, file)).toBe(worktree)
+    expect(recordForPath(records, worktree.path)).toBe(worktree)
+    expect(recordForPath(records, `${nested.path}/index.ts`)).toBe(nested)
+    expect(recordForPath(records, `${outer.path}/README.md`)).toBe(outer)
+    expect(recordForPath(records, '/ws/towerta-other/README.md')).toBeNull()
   })
 })
 

@@ -24,7 +24,7 @@ import { useWorkspace } from '../contexts/workspace'
 import { notify, notifyError } from '../notify'
 import { notifyServiceError } from '../lib/reporting'
 import { rowHeightFor } from '../theme'
-import { checkoutKey } from '../tree/repos-model'
+import { checkoutKey, recordForPath } from '../tree/repos-model'
 import {
   buildScmModel,
   DEFAULT_SCM_GROUPS,
@@ -787,16 +787,21 @@ export function ScmView(): JSX.Element {
       })
   }
 
-  const locateItems = (absolutePath: string, record: RepoRecord): ContextMenuItem[] => [
-    {
-      label: t('menu.revealInExplorer'),
-      onSelect: () => tree.requestExplorerReveal(absolutePath)
-    },
-    {
-      label: t('menu.revealInRepos'),
-      onSelect: () => tree.requestRepoFocus(record.path)
-    }
-  ]
+  const locateItems = (absolutePath: string, record: RepoRecord): ContextMenuItem[] => {
+    // A path inside a nested repository or worktree belongs to that checkout, not
+    // to the outer repository whose Source Control section lists it.
+    const owner = recordForPath(records, absolutePath) ?? record
+    return [
+      {
+        label: t('menu.revealInExplorer'),
+        onSelect: () => tree.requestExplorerReveal(absolutePath)
+      },
+      {
+        label: t('menu.revealInRepos'),
+        onSelect: () => tree.requestRepoFocus(owner.path)
+      }
+    ]
+  }
 
   const menuItems = (item: FlatItem): ContextMenuItem[] => {
     const itemPath = absPath(item.section.record, item.row.path)

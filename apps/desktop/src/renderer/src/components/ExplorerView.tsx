@@ -34,6 +34,7 @@ import { notify, notifyError } from '../notify'
 import { WORKTREE_SOURCE, compareSourceItems, sourceLabel } from '../lib/compare-sources'
 import { rowHeightFor } from '../theme'
 import { ancestorsWithin, searchRows, visibleRows, type ExplorerRow } from '../tree/explorer-model'
+import { recordForPath } from '../tree/repos-model'
 import { CompareFilesDialog } from './CompareFilesDialog'
 import { ContextMenu, type ContextMenuItem } from './ContextMenu'
 import { ConfirmDialog } from './ConfirmDialog'
@@ -213,15 +214,7 @@ export function ExplorerView({
 
   // The repository a tree path belongs to: the deepest checkout containing it.
   const repoForPath = useCallback(
-    (path: string): RepoRecord | null => {
-      let best: RepoRecord | null = null
-      for (const record of descriptor?.records ?? []) {
-        if (record.gitDir.length === 0) continue
-        if (path !== record.path && !path.startsWith(`${record.path}/`)) continue
-        if (best === null || record.path.length > best.path.length) best = record
-      }
-      return best
-    },
+    (path: string): RepoRecord | null => recordForPath(descriptor?.records ?? [], path),
     [descriptor]
   )
 
