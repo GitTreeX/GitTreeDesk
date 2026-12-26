@@ -26,10 +26,32 @@ import { KeyboardShortcutsView } from './KeyboardShortcutsView'
 import { PromptDialog } from './PromptDialog'
 import { SettingsView } from './SettingsView'
 import { WorkspaceOverview } from './WorkspaceOverview'
-import { HorizontalTabsIcon, VerticalTabsIcon } from './icons'
+import {
+  FileIcon,
+  GraphIcon,
+  HorizontalTabsIcon,
+  SettingsIcon,
+  VerticalTabsIcon
+} from './icons'
 
 const THEME_DARK = 'gtd-dark'
 const THEME_LIGHT = 'gtd-light'
+
+/** Generic per-kind tab icon; file-type specific icons are layered on later. */
+function tabIcon(tab: EditorTab): JSX.Element | null {
+  switch (tab.kind) {
+    case 'file':
+    case 'commit':
+    case 'compare':
+      return <FileIcon className="size-3.5 shrink-0 text-muted" />
+    case 'graph':
+      return <GraphIcon className="size-3.5 shrink-0 text-muted" />
+    case 'settings':
+      return <SettingsIcon className="size-3.5 shrink-0 text-muted" />
+    default:
+      return null
+  }
+}
 
 function defineThemes(monaco: Awaited<ReturnType<typeof loadMonaco>>): void {
   monaco.editor.defineTheme(THEME_DARK, {
@@ -354,6 +376,7 @@ function TabStrip({
               setMenu({ x: event.clientX, y: event.clientY, tab })
             }}
           >
+            {tabIcon(tab)}
             {dirty && <span className="size-1.5 shrink-0 rounded-full bg-accent" />}
             <span className={`min-w-0 truncate ${vertical ? 'flex-1' : ''} ${preview ? 'italic' : ''}`}>
               {label}
