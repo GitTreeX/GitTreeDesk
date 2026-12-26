@@ -309,6 +309,8 @@ async function realPathPosix(path: string): Promise<string> {
 }
 
 const RECENT_LIMIT = 10
+/** Grace period before a cache-seeded workspace runs its background validation scan. */
+const BACKGROUND_VALIDATION_DELAY_MS = 700
 
 const MISSING_PATH_CODES = new Set(['ENOENT', 'ENOTDIR'])
 
@@ -454,6 +456,7 @@ export class WorkspaceService {
   #warmStart: number | null = null
   #warmTarget = 0
   #warmSeen = new Set<string>()
+  #validationTimer: NodeJS.Timeout | null = null
   #disposed = false
 
   constructor(options: WorkspaceServiceOptions) {
@@ -557,9 +560,9 @@ export class WorkspaceService {
     this.#warmSeen.clear()
     this.#warmStart = this.#warmTarget > 0 ? performance.now() : null
 
-    // The seeded tree came from cache; refresh it against the live filesystem in the
-    // background and fold the fresh scan in once it lands.
-    if (seeded) void this.#finishRescan(session, scanStarted)
+    // The seeded tree came from cache; refresh it against the live filesystem once
+    // the first paint and visible status reads have had a moment to settle.
+    if (seeded) this.#scheduleValidation(session)
     return this.#descriptor()
   }
 
@@ -603,6 +606,26 @@ export class WorkspaceService {
     )
     records.sort((a, b) => a.relPath.localeCompare(b.relPath))
     return records
+  }
+
+  /**
+   * Delays the background validation scan of a cache-seeded workspace so it does not
+   * compete with painting the tree and warming the repositories on screen. A manual
+   * rescan (or closing the workspace) cancels the pending validation.
+   */
+  #scheduleValidation(session: WorkspaceSession): void {
+    this.#cancelValidation()
+    this.#validationTimer = setTimeout(() => {
+      this.#validationTimer = null
+      if (this.#disposed || this.#session !== session) return
+      void this.#finishRescan(session, performance.now())
+    }, BACKGROUND_VALIDATION_DELAY_MS)
+  }
+
+  #cancelValidation(): void {
+    if (this.#validationTimer === null) return
+    clearTimeout(this.#validationTimer)
+    this.#validationTimer = null
   }
 
   /** Awaits a detached full rescan and folds its outcome into the descriptor state. */
@@ -656,6 +679,7 @@ export class WorkspaceService {
    */
   async rescan(dirs?: readonly string[], raiseBudget = false): Promise<null> {
     const session = this.#requireSession()
+    this.#cancelValidation()
     if (raiseBudget) {
       const config = session.config
       session.setConfig({
@@ -3042,6 +3066,7 @@ export class WorkspaceService {
   }
 
   async #closeSession(): Promise<void> {
+    this.#cancelValidation()
     const session = this.#session
     this.#session = null
     this.#workspaceId = null
@@ -3050,6 +3075,8 @@ export class WorkspaceService {
     this.#rowIdByGitDir.clear()
     this.#statusAt.clear()
     this.#writes.clear()
+    if (this.#validationTimer !== null) clearTimeout(this.#validationTimer)
+    this.#validationTimer = null
     this.#warmStart = null
     this.#warmTarget = 0
     this.#warmSeen.clear()
