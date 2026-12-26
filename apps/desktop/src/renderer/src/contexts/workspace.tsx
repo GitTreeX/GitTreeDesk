@@ -38,6 +38,8 @@ interface WorkspaceContextValue {
   rescan: (options?: { raiseBudget?: boolean }) => Promise<void>
   setIgnoredChanges: (repo: string, patterns: string[]) => Promise<void>
   setRepoStates: (archivedRepos: string[], ignoredRepos: string[]) => Promise<void>
+  /** Reports visible repositories so their status reads warm before the background queue. */
+  focusRepos: (gitDirs: readonly string[]) => void
   setTrusted: (trusted: boolean) => Promise<void>
   clearError: () => void
 }
@@ -89,12 +91,28 @@ export function WorkspaceProvider({ children }: { children: ReactNode }): JSX.El
   const [refreshing, setRefreshing] = useState(false)
   const [lastError, setLastError] = useState<string | null>(null)
   const rootRef = useRef<string | null>(null)
+  const reportedFocusRef = useRef<Set<string>>(new Set())
 
   const applyDescriptor = useCallback((next: WorkspaceDescriptor) => {
     rootRef.current = next.root
+    reportedFocusRef.current = new Set()
     setDescriptor(next)
     setStatuses(new Map(next.statuses.map((snapshot) => [snapshot.gitDir, snapshot])))
     setDegraded([])
+  }, [])
+
+  const focusRepos = useCallback((gitDirs: readonly string[]) => {
+    if (rootRef.current === null) return
+    const fresh: string[] = []
+    for (const gitDir of gitDirs) {
+      if (gitDir.length === 0 || reportedFocusRef.current.has(gitDir)) continue
+      reportedFocusRef.current.add(gitDir)
+      fresh.push(gitDir)
+    }
+    if (fresh.length === 0) return
+    void api.invoke('workspace:focusRepos', { gitDirs: fresh }).catch(() => {
+      for (const gitDir of fresh) reportedFocusRef.current.delete(gitDir)
+    })
   }, [])
 
   const open = useCallback(
@@ -122,6 +140,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }): JSX.El
       setLastError(errorMessage(error))
     }
     rootRef.current = null
+    reportedFocusRef.current = new Set()
     setDescriptor(null)
     setStatuses(EMPTY_STATUSES)
     setDegraded([])
@@ -245,6 +264,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }): JSX.El
       rescan,
       setIgnoredChanges,
       setRepoStates,
+      focusRepos,
       setTrusted,
       clearError
     }),
@@ -261,6 +281,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }): JSX.El
       rescan,
       setIgnoredChanges,
       setRepoStates,
+      focusRepos,
       setTrusted,
       clearError
     ]

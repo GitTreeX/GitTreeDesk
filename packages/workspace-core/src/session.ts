@@ -22,6 +22,18 @@ const toPosix = (value: string): string => value.replace(/\\/g, '/')
 /** Delay before retrying a scoped rescan whose candidate confirmation failed mid-creation. */
 const CONFIRM_RETRY_MS = 500
 const MAX_CONFIRM_RETRIES = 2
+/**
+ * Layered warm-up: the first background status read waits briefly so the cached tree can
+ * paint and the renderer can report which repositories are actually visible; each
+ * subsequent background read yields to interactive work before starting the next one.
+ */
+const WARM_BACKGROUND_DELAY_MS = 180
+const WARM_BETWEEN_DELAY_MS = 20
+
+interface WarmItem {
+  record: RepoRecord
+  urgent: boolean
+}
 
 export interface WorkspaceSessionOptions {
   root: string
@@ -72,6 +84,10 @@ export class WorkspaceSession {
   #confirmRetries = new Map<string, number>()
   #opened = false
   #closed = false
+  #warmQueue: WarmItem[] = []
+  #warmKeys = new Set<string>()
+  #warmRunning = false
+  #warmTimer: NodeJS.Timeout | null = null
 
   constructor(options: WorkspaceSessionOptions) {
     this.#pool = options.pool
@@ -146,7 +162,7 @@ export class WorkspaceSession {
 
     const active = this.#activeRecords(result.repos)
     await this.#startWatcher(loaded.config, active)
-    void this.warmUp(active)
+    this.#startLayeredWarmup(active)
     return result
   }
 
@@ -201,6 +217,7 @@ export class WorkspaceSession {
       previous.ignoredRepos.some((pattern, index) => pattern !== config.ignoredRepos[index])
     const records = this.registry.all
     this.setConfig(config)
+    this.#pruneWarmQueue()
     if (previous !== null) {
       for (const record of records) {
         const was = isRepoArchived(previous, record.relPath)
@@ -227,6 +244,37 @@ export class WorkspaceSession {
   async warmUp(records?: readonly RepoRecord[]): Promise<void> {
     const targets = this.#activeRecords(records ?? this.registry.all)
     await Promise.allSettled(targets.map((record) => this.#requestStatus(record, 'warmup')))
+  }
+
+  /**
+   * Promotes repositories the UI is showing (visible rows or expanded folders) to the
+   * front of the warm-up queue. Repositories already read in this session are skipped;
+   * watcher events keep their status fresh afterwards.
+   */
+  focusRepos(gitDirs: readonly string[]): void {
+    if (!this.#opened || this.#closed || gitDirs.length === 0) return
+    const active = this.#activeRecords()
+    const byGitDir = new Map<string, RepoRecord>()
+    for (const record of active) {
+      if (record.gitDir.length > 0) byGitDir.set(record.gitDir, record)
+    }
+
+    const urgent: RepoRecord[] = []
+    const urgentKeys = new Set<string>()
+    for (const gitDir of gitDirs) {
+      if (urgentKeys.has(gitDir)) continue
+      const record = byGitDir.get(gitDir)
+      if (record === undefined || this.#scheduler.getCached(gitDir) !== null) continue
+      urgentKeys.add(gitDir)
+      urgent.push(record)
+    }
+    if (urgent.length === 0) return
+
+    // Drop matching background entries first so a newly visible repo is never queued twice.
+    this.#warmQueue = this.#warmQueue.filter((item) => !urgentKeys.has(item.record.gitDir))
+    for (const key of urgentKeys) this.#warmKeys.add(key)
+    this.#warmQueue.unshift(...urgent.map((record) => ({ record, urgent: true })))
+    this.#kickWarm()
   }
 
   /** Fallback polling cadence for degraded watch scopes; applies to future retries. */
@@ -261,6 +309,10 @@ export class WorkspaceSession {
   async close(): Promise<void> {
     if (this.#closed) return
     this.#closed = true
+    if (this.#warmTimer !== null) clearTimeout(this.#warmTimer)
+    this.#warmTimer = null
+    this.#warmQueue = []
+    this.#warmKeys.clear()
     for (const timer of this.#retryTimers) clearTimeout(timer)
     this.#retryTimers.clear()
     const watcher = this.#watcher
@@ -328,7 +380,11 @@ export class WorkspaceSession {
 
   #applyRecords(next: readonly RepoRecord[], stats?: DiscoveryStats): void {
     const diff = this.registry.replace(next)
-    for (const record of diff.removed) this.#scheduler.forget(record.gitDir)
+    for (const record of diff.removed) {
+      this.#scheduler.forget(record.gitDir)
+      this.#removeWarm([record.gitDir])
+    }
+    this.#pruneWarmQueue()
     this.#watcher?.updateRepos(this.#activeRecords())
     if (diff.added.length > 0 || diff.updated.length > 0) void this.warmUp([...diff.added, ...diff.updated])
     const changed = diff.added.length > 0 || diff.removed.length > 0 || diff.updated.length > 0
@@ -382,6 +438,85 @@ export class WorkspaceSession {
       if (best === undefined || record.path.length > best.path.length) best = record
     }
     return best
+  }
+
+  /**
+   * Queues every active repository for a slow background warm-up. Repositories the
+   * renderer reports through {@link focusRepos} jump ahead of this queue and start at once,
+   * so visible rows get their status first while the rest trickles in without saturating
+   * the git pool.
+   */
+  #startLayeredWarmup(records: readonly RepoRecord[]): void {
+    for (const record of records) {
+      if (record.gitDir.length === 0 || this.#warmKeys.has(record.gitDir)) continue
+      this.#warmKeys.add(record.gitDir)
+      this.#warmQueue.push({ record, urgent: false })
+    }
+    if (this.#warmQueue.length === 0) return
+    this.#warmTimer = setTimeout(() => {
+      this.#warmTimer = null
+      void this.#pumpWarm()
+    }, WARM_BACKGROUND_DELAY_MS)
+  }
+
+  /** Cancels a pending background delay so urgent warm-up work starts immediately. */
+  #kickWarm(): void {
+    if (this.#warmTimer !== null) {
+      clearTimeout(this.#warmTimer)
+      this.#warmTimer = null
+    }
+    if (!this.#closed) void this.#pumpWarm()
+  }
+
+  async #pumpWarm(): Promise<void> {
+    if (this.#warmRunning || this.#closed) return
+    const next = this.#warmQueue.shift()
+    if (next === undefined) return
+    this.#warmKeys.delete(next.record.gitDir)
+
+    if (!this.#isActive(next.record)) {
+      void this.#pumpWarm()
+      return
+    }
+
+    this.#warmRunning = true
+    try {
+      await this.#requestStatus(next.record, 'warmup')
+    } finally {
+      this.#warmRunning = false
+    }
+    if (this.#closed || this.#warmQueue.length === 0) return
+    // Urgent work (a repository just scrolled into view) never waits behind the idle gap.
+    if (this.#warmQueue[0]?.urgent === true) {
+      void this.#pumpWarm()
+      return
+    }
+    this.#warmTimer = setTimeout(() => {
+      this.#warmTimer = null
+      void this.#pumpWarm()
+    }, WARM_BETWEEN_DELAY_MS)
+  }
+
+  #isActive(record: RepoRecord): boolean {
+    const config = this.#config
+    return config === null || !isRepoArchived(config, record.relPath)
+  }
+
+  #removeWarm(gitDirs: readonly string[]): void {
+    const removed = new Set(gitDirs)
+    if (removed.size === 0) return
+    this.#warmQueue = this.#warmQueue.filter((item) => !removed.has(item.record.gitDir))
+    for (const key of removed) this.#warmKeys.delete(key)
+  }
+
+  /** Drops queued work for repositories that became archived or disappeared. */
+  #pruneWarmQueue(): void {
+    const active = new Set(this.#activeRecords().map((record) => record.gitDir))
+    const before = this.#warmQueue.length
+    this.#warmQueue = this.#warmQueue.filter((item) => active.has(item.record.gitDir))
+    if (this.#warmQueue.length !== before) {
+      this.#warmKeys = new Set(this.#warmQueue.map((item) => item.record.gitDir))
+    }
   }
 
   #requestStatus(record: RepoRecord, reason: StatusReason): Promise<RepoStatus | null> {

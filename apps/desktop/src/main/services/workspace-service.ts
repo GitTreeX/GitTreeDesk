@@ -640,6 +640,16 @@ export class WorkspaceService {
   }
 
   /**
+   * Reports the repositories currently visible in the UI so they warm up before the
+   * background queue; unknown or archived git dirs are ignored by the session.
+   */
+  focusRepos(gitDirs: readonly string[]): null {
+    this.#assertLive()
+    this.#session?.focusRepos(gitDirs)
+    return null
+  }
+
+  /**
    * Full rescan (`dirs === undefined`) or a scoped rescan of the given directories.
    * `raiseBudget` doubles the scan budget for this session and forces a full rescan,
    * so a workspace truncated by the safety budget can be covered.

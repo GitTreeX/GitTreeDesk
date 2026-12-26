@@ -52,6 +52,7 @@ export const invokeSchemas = {
     dirs: z.array(pathString).max(1024).optional(),
     raiseBudget: z.boolean().optional()
   }),
+  'workspace:focusRepos': z.object({ gitDirs: z.array(pathString).max(4096) }),
   'workspace:pick': z.undefined(),
   'workspace:setIgnoredChanges': z.object({
     repo: z

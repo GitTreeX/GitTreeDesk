@@ -41,7 +41,7 @@ export function ReposView({
   onClearFilter: () => void
 }): JSX.Element {
   const { t } = useTranslation()
-  const { descriptor, statuses } = useWorkspace()
+  const { descriptor, statuses, focusRepos } = useWorkspace()
   const tree = useTreeUi()
   const repoUi = useReposUi()
   const operations = useOperations()
@@ -132,6 +132,21 @@ export function ReposView({
       query
     ]
   )
+
+  // Repositories currently on screen warm first; collapsed or filtered-out ones wait in
+// the background queue until a folder is expanded or the filter cleared.
+  useEffect(() => {
+    const gitDirs: string[] = []
+    const seen = new Set<string>()
+    for (const row of rows) {
+      if (!isRepoRow(row)) continue
+      const gitDir = row.node.record.gitDir
+      if (gitDir.length === 0 || seen.has(gitDir)) continue
+      seen.add(gitDir)
+      gitDirs.push(gitDir)
+    }
+    focusRepos(gitDirs)
+  }, [rows, focusRepos])
 
   const cursorIndex = useMemo(() => {
     if (cursorKey === null) return -1

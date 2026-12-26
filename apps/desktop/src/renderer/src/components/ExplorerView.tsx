@@ -103,7 +103,7 @@ export function ExplorerView({
   onClearFilter: () => void
 }): JSX.Element {
   const { t } = useTranslation()
-  const { descriptor, statuses, open: openWorkspace } = useWorkspace()
+  const { descriptor, statuses, focusRepos, open: openWorkspace } = useWorkspace()
   const repoStates = useRepoStates()
   const archivedConfig = descriptor?.config
   const ignoredChanges = descriptor?.config.ignoredChanges
@@ -234,6 +234,20 @@ export function ExplorerView({
     },
     [root]
   )
+
+  // Repositories owning a currently visible row warm first. A repo nested under a
+  // collapsed folder stays out of this list until its folder is expanded.
+  useEffect(() => {
+    const gitDirs: string[] = []
+    const seen = new Set<string>()
+    for (const row of rows) {
+      const repo = repoForPath(row.path)
+      if (repo === null || repo.gitDir.length === 0 || seen.has(repo.gitDir)) continue
+      seen.add(repo.gitDir)
+      gitDirs.push(repo.gitDir)
+    }
+    focusRepos(gitDirs)
+  }, [rows, repoForPath, focusRepos])
 
   const cursorIndex = cursorPath === null ? -1 : rows.findIndex((row) => row.path === cursorPath)
 

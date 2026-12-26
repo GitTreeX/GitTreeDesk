@@ -185,6 +185,7 @@ function createHandlers(
     'workspace:close': () => service.close(),
     'workspace:recent': () => ({ workspaces: service.recent() }),
     'workspace:rescan': (request) => service.rescan(request.dirs, request.raiseBudget === true),
+    'workspace:focusRepos': (request) => service.focusRepos(request.gitDirs),
     'workspace:setIgnoredChanges': (request) => service.setIgnoredChanges(request),
     'workspace:setRepoStates': (request) => service.setRepoStates(request),
     'workspace:pick': () => pickWorkspaceFolder(),

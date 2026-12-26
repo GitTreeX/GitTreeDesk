@@ -70,6 +70,11 @@ export interface WorkspaceRescanRequest {
   raiseBudget?: boolean
 }
 
+export interface WorkspaceFocusReposRequest {
+  /** Git dirs of repositories currently visible in the UI; they warm before the rest. */
+  gitDirs: string[]
+}
+
 export interface WorkspaceSetIgnoredChangesRequest {
   /** Checkout relPath (workspace-relative POSIX; `''` for the root checkout). */
   repo: string
@@ -1340,6 +1345,7 @@ export interface InvokeMap {
   'workspace:close': { request: undefined; response: null }
   'workspace:recent': { request: undefined; response: { workspaces: RecentWorkspace[] } }
   'workspace:rescan': { request: WorkspaceRescanRequest; response: null }
+  'workspace:focusRepos': { request: WorkspaceFocusReposRequest; response: null }
   'workspace:setIgnoredChanges': {
     request: WorkspaceSetIgnoredChangesRequest
     response: { config: WorkspaceConfig }
@@ -1519,6 +1525,7 @@ export const INVOKE_CHANNELS = [
   'workspace:close',
   'workspace:recent',
   'workspace:rescan',
+  'workspace:focusRepos',
   'workspace:setIgnoredChanges',
   'workspace:setRepoStates',
   'workspace:pick',

@@ -241,6 +241,43 @@ describe('WorkspaceSession', () => {
   )
 
   it(
+    'warms repositories reported as visible before the queued background set',
+    async () => {
+      const root = await tempDir()
+      for (const name of ['alpha', 'beta', 'gamma', 'delta']) {
+        await initRepo(join(root, name))
+      }
+      const order: string[] = []
+      const instance = session(root, {
+        watchBackend: null,
+        onStatus: (key) => {
+          if (!order.includes(key)) order.push(key)
+        }
+      })
+      await instance.open()
+      const target = instance.registry.all.find((record) => record.relPath === 'delta')
+      expect(target).toBeDefined()
+      if (target === undefined) return
+
+      instance.focusRepos([target.gitDir])
+      await vi.waitFor(
+        () => {
+          expect(order).toHaveLength(4)
+        },
+        { timeout: 30_000, interval: 50 }
+      )
+      expect(order[0]).toBe(target.gitDir)
+
+      // The rest still trickle in on their own after the focused repository.
+      const others = instance.registry.all.filter((record) => record.relPath !== 'delta')
+      for (const record of others) {
+        expect(order).toContain(record.gitDir)
+      }
+    },
+    60_000
+  )
+
+  it(
     'works without a watch backend through manual rescans',
     async () => {
       const root = await tempDir()

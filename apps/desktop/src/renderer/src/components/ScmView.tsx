@@ -163,7 +163,7 @@ async function invokeBatches(
 
 export function ScmView(): JSX.Element {
   const { t } = useTranslation()
-  const { descriptor, statuses, setIgnoredChanges } = useWorkspace()
+  const { descriptor, statuses, setIgnoredChanges, focusRepos } = useWorkspace()
   const tree = useTreeUi()
   const editor = useEditor()
   const externalTools = useExternalTools()
@@ -236,6 +236,11 @@ export function ScmView(): JSX.Element {
       query
     ]
   )
+
+  // Source Control sections on screen warm their repositories before the background queue.
+  useEffect(() => {
+    focusRepos(sections.map((section) => section.record.gitDir))
+  }, [sections, focusRepos])
 
   const outgoingTargets = useMemo(() => {
     const targets: Array<{ key: string; gitDir: string; signature: string }> = []
