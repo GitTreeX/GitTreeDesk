@@ -31,6 +31,7 @@ import { ShellLayoutProvider, useShellLayout } from './contexts/layout'
 import { TreeUiProvider, useTreeUi } from './contexts/tree'
 import { UpdateProvider, useUpdate } from './contexts/update'
 import { WorkspaceProvider, useWorkspace } from './contexts/workspace'
+import { installButtonTooltips } from './lib/button-tooltips'
 import { nextTheme } from './theme'
 import { allColumns, findColumn } from './shell/layout-model'
 import { checkoutKey } from './tree/repos-model'
@@ -281,6 +282,8 @@ function AppRoot(): JSX.Element {
   }, [registry])
 
   useEffect(() => keybindings.attach(window), [keybindings])
+
+  useEffect(() => installButtonTooltips(), [])
 
   // Quick commands of the resolved directory surface in the palette by their literal names.
   const quickRunRef = useRef(terminal.quickRun)

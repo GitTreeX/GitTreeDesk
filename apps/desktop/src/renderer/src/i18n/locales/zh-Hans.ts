@@ -16,6 +16,10 @@ export const zhHansResource: TranslationResource = {
     scm: '源代码管理',
     options: '视图选项'
   },
+  viewHints: {
+    explorer: '浏览工作区里的文件和文件夹',
+    repos: '查看全部仓库，并选择哪些仓库参与源代码管理'
+  },
   activity: {
     tree: '资源管理器',
     scm: '源代码管理',
@@ -36,6 +40,11 @@ export const zhHansResource: TranslationResource = {
     dirty: '仅未提交',
     aheadBehind: '仅领先/落后',
     worktrees: '仅工作树',
+    hints: {
+      dirty: '只显示有未提交改动的仓库',
+      aheadBehind: '只显示与远端有领先或落后提交的仓库',
+      worktrees: '只显示由 git worktree 创建的额外工作树'
+    },
     scopeLabel: '筛选仓库',
     scope: {
       all: '全部仓库',
@@ -81,7 +90,10 @@ export const zhHansResource: TranslationResource = {
     archivedBadge: '已归档',
     ignoredList: '已忽略 {{count}}',
     ignoredListHint: '这些仓库路径不会参与扫描；恢复后重新出现在仓库列表中。',
-    restore: '恢复'
+    restore: '恢复',
+    chooseVisibleHint: '进入勾选模式，选择要纳入源代码管理的仓库',
+    exitSelectionHint: '退出勾选模式',
+    restoreIgnoredHint: '恢复显示这个被忽略的仓库',
   },
   menu: {
     newFile: '新建文件',
@@ -338,6 +350,7 @@ export const zhHansResource: TranslationResource = {
     ignore: '添加到 .gitignore',
     ignored: '已将 {{pattern}} 添加到 .gitignore',
     tabChanges: '变更',
+    tabChangesHint: '查看各仓库的工作区、暂存区和未跟踪文件改动',
     tabIgnored: '暂时忽略',
     ignoreForNow: '暂时忽略',
     ignoreForNowHint: '仅在工具内隐藏此改动，不改动 Git；可在“暂时忽略”页签恢复。',
@@ -355,6 +368,7 @@ export const zhHansResource: TranslationResource = {
     collapseAll: '全部折叠',
     expandAll: '全部展开',
     options: '显示选项',
+    optionsHint: '选择显示的分组、仓库范围与文件展示方式',
     optionsGroups: '显示分组',
     optionsScope: '仓库范围',
     onlySelected: '仅显示已勾选的仓库',
@@ -375,6 +389,32 @@ export const zhHansResource: TranslationResource = {
       operation: '进行中',
       all: '全部'
     },
+    quickFilterHints: {
+      changes: '只显示有未提交改动的仓库',
+      aheadBehind: '只显示与远端相比有领先或落后提交的仓库',
+      operation: '只显示正在进行合并、变基等操作的仓库',
+      all: '显示全部仓库，不做筛选'
+    },
+    groupHints: {
+      conflicts: '存在合并冲突、需要先解决的文件',
+      staged: '已放入暂存区、将随下次提交提交的更改',
+      unstaged: '尚未放入暂存区的已跟踪文件更改',
+      untracked: 'Git 尚未跟踪的新文件'
+    },
+    layoutLabel: '文件展示',
+    layoutList: '列表',
+    layoutTree: '目录结构',
+    switchToTree: '切换为按目录结构展示',
+    switchToList: '切换为按列表展示',
+    toggleRepo: '折叠 / 展开此仓库',
+    toggleGroup: '折叠 / 展开此分组',
+    toggleDir: '折叠 / 展开此目录',
+    clearAllFilters: '清除全部筛选，恢复默认显示',
+    checkAllHint: '把“仓库”视图里的仓库全部纳入源代码管理',
+    checkNoneHint: '暂不显示任何仓库，可在“仓库”视图里重新勾选',
+    openReposHint: '前往“仓库”视图勾选要参与源代码管理的仓库',
+    createBranchHere: '在此提交上新建分支',
+    showMoreHint: '再显示一些未跟踪的文件',
     filterPlaceholder: '筛选仓库或文件…',
     filterClear: '清除搜索',
     filteringBy: '搜索：{{query}}',

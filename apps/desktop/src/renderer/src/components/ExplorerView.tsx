@@ -918,6 +918,8 @@ export function ExplorerView({
                 <button
                   type="button"
                   tabIndex={-1}
+                  title={t('scm.toggleDir')}
+                  aria-label={t('scm.toggleDir')}
                   aria-hidden={!row.expandable}
                   className={`shrink-0 rounded p-0.5 text-muted ${
                     row.expandable ? 'hover:bg-ink/10 hover:text-ink' : 'invisible'

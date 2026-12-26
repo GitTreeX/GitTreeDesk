@@ -618,6 +618,7 @@ function ReposToolbar({
               key={chip.key}
               type="button"
               aria-pressed={tree.filters[chip.key]}
+              title={t(`filters.hints.${chip.key}`)}
               className={`whitespace-nowrap rounded border px-1.5 py-0.5 text-xs ${
                 tree.filters[chip.key]
                   ? 'border-accent/60 bg-accent/15 text-ink'
@@ -636,6 +637,7 @@ function ReposToolbar({
             <button
               type="button"
               title={t('repos.selectAll')}
+              aria-label={t('repos.selectAll')}
               className="rounded p-1 text-muted hover:bg-ink/5 hover:text-ink"
               onClick={() => tree.setScmDeselected([])}
             >
@@ -644,6 +646,7 @@ function ReposToolbar({
             <button
               type="button"
               title={t('repos.selectNone')}
+              aria-label={t('repos.selectNone')}
               className="rounded p-1 text-muted hover:bg-ink/5 hover:text-ink"
               onClick={() => tree.setScmDeselected(records.map((record) => checkoutKey(record)))}
             >
@@ -651,6 +654,7 @@ function ReposToolbar({
             </button>
             <button
               type="button"
+              title={t('repos.exitSelectionHint')}
               className="whitespace-nowrap rounded border border-line px-1.5 py-0.5 text-xs text-muted hover:bg-ink/5 hover:text-ink"
               onClick={onExitSelecting}
             >
@@ -676,6 +680,7 @@ function ReposToolbar({
             )}
             <button
               type="button"
+              title={t('repos.chooseVisibleHint')}
               className="whitespace-nowrap rounded border border-line px-1.5 py-0.5 text-xs text-muted hover:bg-ink/5 hover:text-ink"
               onClick={onStartSelecting}
             >
@@ -695,6 +700,7 @@ function ReposToolbar({
               <span className="min-w-0 flex-1 truncate font-mono text-xs text-ink">{pattern}</span>
               <button
                 type="button"
+                title={t('repoStates.restoreIgnoredHint')}
                 className="flex shrink-0 items-center gap-1 rounded border border-line px-1.5 py-0.5 text-xs text-muted hover:bg-ink/5 hover:text-ink"
                 onClick={() => void restoreIgnored(pattern)}
               >

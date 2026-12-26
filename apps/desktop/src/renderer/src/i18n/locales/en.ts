@@ -14,6 +14,10 @@ const en = {
     scm: 'Source Control',
     options: 'View options'
   },
+  viewHints: {
+    explorer: 'Browse files in the workspace',
+    repos: 'View all repositories and choose which ones take part in source control'
+  },
   activity: {
     tree: 'Explorer',
     scm: 'Source Control',
@@ -34,6 +38,11 @@ const en = {
     dirty: 'Only dirty',
     aheadBehind: 'Only ahead/behind',
     worktrees: 'Only worktrees',
+    hints: {
+      dirty: 'Only repositories with uncommitted changes',
+      aheadBehind: 'Only repositories with commits ahead of or behind their upstream',
+      worktrees: 'Only extra working trees created with git worktree'
+    },
     scopeLabel: 'Filter repositories',
     scope: {
       all: 'All repositories',
@@ -79,7 +88,10 @@ const en = {
     archivedBadge: 'Archived',
     ignoredList: 'Ignored {{count}}',
     ignoredListHint: 'These repository paths are skipped during scanning. Restore one to bring it back into the Repositories list.',
-    restore: 'Restore'
+    restore: 'Restore',
+    chooseVisibleHint: 'Enter selection mode to pick repositories for source control',
+    exitSelectionHint: 'Leave selection mode',
+    restoreIgnoredHint: 'Stop ignoring this repository and show it again',
   },
   menu: {
     newFile: 'New File',
@@ -337,6 +349,7 @@ const en = {
     ignore: 'Add to .gitignore',
     ignored: 'Added {{pattern}} to .gitignore',
     tabChanges: 'Changes',
+    tabChangesHint: 'View working tree, staged and untracked changes across repositories',
     tabIgnored: 'Ignored',
     ignoreForNow: 'Ignore for Now',
     ignoreForNowHint: 'Hide this change without touching Git; restore it from the Ignored tab.',
@@ -354,6 +367,7 @@ const en = {
     collapseAll: 'Collapse All',
     expandAll: 'Expand All',
     options: 'Display options',
+    optionsHint: 'Choose visible groups, repository scope and file layout',
     optionsGroups: 'Groups',
     optionsScope: 'Repositories',
     onlySelected: 'Only checked repositories',
@@ -374,6 +388,32 @@ const en = {
       operation: 'In progress',
       all: 'All'
     },
+    quickFilterHints: {
+      changes: 'Only repositories with uncommitted changes',
+      aheadBehind: 'Only repositories with commits ahead of or behind their upstream',
+      operation: 'Only repositories with a merge, rebase or other operation in progress',
+      all: 'Show every repository without filtering'
+    },
+    groupHints: {
+      conflicts: 'Files with merge conflicts that must be resolved first',
+      staged: 'Changes in the index that will be included in the next commit',
+      unstaged: 'Tracked file changes not yet added to the index',
+      untracked: 'New files Git is not tracking yet'
+    },
+    layoutLabel: 'File layout',
+    layoutList: 'List',
+    layoutTree: 'Tree',
+    switchToTree: 'Switch to tree layout by folder',
+    switchToList: 'Switch to flat list layout',
+    toggleRepo: 'Collapse or expand this repository',
+    toggleGroup: 'Collapse or expand this group',
+    toggleDir: 'Collapse or expand this folder',
+    clearAllFilters: 'Clear all filters and restore the default view',
+    checkAllHint: 'Include every repository from the Repos view in source control',
+    checkNoneHint: 'Hide every repository for now; re-check them in the Repos view',
+    openReposHint: 'Open the Repos view to choose repositories for source control',
+    createBranchHere: 'Create a new branch at this commit',
+    showMoreHint: 'Show more untracked files',
     filterPlaceholder: 'Filter repositories or files…',
     filterClear: 'Clear search',
     filteringBy: 'Search: {{query}}',

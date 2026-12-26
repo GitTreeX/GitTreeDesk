@@ -154,6 +154,8 @@ function TreeHeader(): JSX.Element {
               type="button"
               role="tab"
               aria-selected={selected}
+              title={t(`viewHints.${view}`)}
+              aria-label={t(`viewHints.${view}`)}
               className={`flex items-center gap-1 rounded px-2 py-0.5 text-xs ${
                 selected ? 'bg-panel text-ink shadow-sm' : 'text-muted hover:text-ink'
               }`}
@@ -275,6 +277,7 @@ function ScmHeader({
           type="button"
           role="tab"
           aria-selected={tab === 'changes'}
+          title={t('scm.tabChangesHint')}
           className={`flex items-center gap-1 rounded px-2 py-0.5 text-xs ${
             tab === 'changes' ? 'bg-panel text-ink shadow-sm' : 'text-muted hover:text-ink'
           }`}
@@ -324,7 +327,7 @@ function ScmHeader({
         <button
           type="button"
           aria-pressed={optionsOpen}
-          title={t('scm.options')}
+          title={t('scm.optionsHint')}
         aria-label={t('scm.options')}
         className={`relative rounded p-1 ${
           optionsOpen ? 'bg-ink/10 text-ink' : 'text-muted hover:bg-ink/5 hover:text-ink'

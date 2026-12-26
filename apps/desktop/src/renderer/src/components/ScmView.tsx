@@ -766,6 +766,7 @@ export function ScmView(): JSX.Element {
               key={filter}
               type="button"
               aria-pressed={quickFilter === filter}
+              title={t(`scm.quickFilterHints.${filter}`)}
               className={`rounded px-1.5 py-0.5 text-xs whitespace-nowrap ${
                 quickFilter === filter
                   ? 'bg-panel text-ink shadow-sm'
@@ -862,6 +863,7 @@ export function ScmView(): JSX.Element {
           </div>
           <button
             type="button"
+            title={t('scm.clearAllFilters')}
             className="shrink-0 rounded px-1 py-0.5 text-xs text-muted hover:bg-ink/5 hover:text-ink"
             onClick={() => {
               tree.setScmGroups(DEFAULT_SCM_GROUPS)
@@ -907,7 +909,8 @@ export function ScmView(): JSX.Element {
                 <button
                   type="button"
                   tabIndex={-1}
-                  aria-label={section.record.name}
+                  title={t('scm.toggleRepo')}
+                  aria-label={t('scm.toggleRepo')}
                   aria-expanded={!repoCollapsed}
                   className="shrink-0 rounded p-0.5 text-muted hover:bg-ink/10 hover:text-ink"
                   onClick={() => toggleCollapsed(repoCollapseKey(section.key))}
@@ -1018,6 +1021,7 @@ export function ScmView(): JSX.Element {
                   </span>
                   <button
                     type="button"
+                    title={t('scm.createBranchHere')}
                     className="shrink-0 rounded border border-warn/40 px-1.5 py-0.5 hover:bg-warn/15"
                     onClick={() =>
                       operations.openCreateBranch(section.record, {
@@ -1053,6 +1057,7 @@ export function ScmView(): JSX.Element {
                           <button
                             type="button"
                             tabIndex={-1}
+                            title={t('scm.toggleGroup')}
                             aria-expanded={!groupCollapsed}
                             className="flex min-w-0 flex-1 items-center gap-1 text-left"
                             onClick={() => toggleCollapsed(groupKey)}
@@ -1087,6 +1092,7 @@ export function ScmView(): JSX.Element {
                           <button
                             type="button"
                             tabIndex={-1}
+                            title={t('scm.showMoreHint')}
                             className="block w-full py-1 pr-2 pl-4 text-left text-xs text-accent hover:underline"
                             onClick={() =>
                               setUntrackedLimits((current) => {

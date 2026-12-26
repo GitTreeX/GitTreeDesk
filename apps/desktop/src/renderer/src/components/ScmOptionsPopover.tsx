@@ -66,6 +66,7 @@ export function ScmOptionsPopover({
       {SCM_GROUPS.map((group) => (
         <label
           key={group}
+          title={t(`scm.groupHints.${group}`)}
           className="flex cursor-pointer items-center gap-2 px-3 py-1 text-sm text-ink hover:bg-ink/5"
         >
           <input
@@ -82,7 +83,10 @@ export function ScmOptionsPopover({
       <p className="px-3 pt-1 pb-0.5 text-xs font-semibold tracking-wide text-muted uppercase">
         {t('scm.optionsScope')}
       </p>
-      <label className="flex cursor-pointer items-start gap-2 px-3 py-1 text-sm text-ink hover:bg-ink/5">
+      <label
+        title={t('scm.onlySelectedHint')}
+        className="flex cursor-pointer items-start gap-2 px-3 py-1 text-sm text-ink hover:bg-ink/5"
+      >
         <input
           type="checkbox"
           checked={onlySelected}
@@ -100,6 +104,7 @@ export function ScmOptionsPopover({
         </span>
         <button
           type="button"
+          title={t('scm.checkAllHint')}
           className="shrink-0 rounded px-1 py-0.5 hover:bg-ink/5 hover:text-ink"
           onClick={onCheckAll}
         >
@@ -107,6 +112,7 @@ export function ScmOptionsPopover({
         </button>
         <button
           type="button"
+          title={t('scm.checkNoneHint')}
           className="shrink-0 rounded px-1 py-0.5 hover:bg-ink/5 hover:text-ink"
           onClick={onCheckNone}
         >
@@ -116,6 +122,7 @@ export function ScmOptionsPopover({
       <div className="px-3 pt-0.5 pb-1">
         <button
           type="button"
+          title={t('scm.openReposHint')}
           className="text-xs text-accent hover:underline"
           onClick={onOpenRepos}
         >
