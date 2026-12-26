@@ -392,12 +392,13 @@ export function ChevronDownIcon({ className }: IconProps): JSX.Element {
 export function GraphIcon({ className }: IconProps): JSX.Element {
   return (
     <svg {...iconProps(className)} aria-hidden="true">
-      <circle cx="6" cy="6" r="2.5" />
-      <circle cx="6" cy="18" r="2.5" />
-      <circle cx="18" cy="12" r="2.5" />
-      <path d="M6 8.5v7" />
-      <path d="M8.5 6.2c4.2 0 4.2 5.1 7 5.6" />
-      <path d="M8.5 17.8c4.2 0 4.2-5.1 7-5.6" />
+      <circle cx="6" cy="5" r="2" />
+      <circle cx="6" cy="12" r="2" />
+      <circle cx="6" cy="19" r="2" />
+      <path d="M6 7v3" />
+      <path d="M6 14v3" />
+      <path d="M8 5h3a3 3 0 0 1 3 3v4" />
+      <circle cx="14" cy="14" r="2" />
     </svg>
   )
 }
