@@ -7,6 +7,7 @@ import { useOperations } from '../contexts/operations-context'
 import { useReposUi } from '../contexts/repos'
 import { useSettings } from '../contexts/settings'
 import { useSubmodules } from '../contexts/submodules'
+import { HighlightText } from './HighlightText'
 import { DEFAULT_TREE_FILTERS, useTreeUi } from '../contexts/tree'
 import { useWorkspace } from '../contexts/workspace'
 import { rowHeightFor } from '../theme'
@@ -31,7 +32,13 @@ function isRepoRow(row: ReposRow): row is Extract<ReposRow, { type: 'repo' }> {
   return row.type === 'repo'
 }
 
-export function ReposView(): JSX.Element {
+export function ReposView({
+  filter,
+  onClearFilter
+}: {
+  filter: string
+  onClearFilter: () => void
+}): JSX.Element {
   const { t } = useTranslation()
   const { descriptor, statuses } = useWorkspace()
   const tree = useTreeUi()
@@ -41,6 +48,7 @@ export function ReposView(): JSX.Element {
   const rowHeight = rowHeightFor(settings.density)
   const { submodulesFor } = useSubmodules()
   const records = descriptor?.records ?? NO_RECORDS
+  const query = filter.trim()
 
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set())
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
@@ -104,7 +112,8 @@ export function ReposView(): JSX.Element {
         statusFor,
         isActive: (record) => tree.isScmSelected(checkoutKey(record)),
         expanded,
-        pendingSubmodules
+        pendingSubmodules,
+        query
       }),
     [
       records,
@@ -115,7 +124,8 @@ export function ReposView(): JSX.Element {
       descriptor,
       statusFor,
       expanded,
-      pendingSubmodules
+      pendingSubmodules,
+      query
     ]
   )
 
@@ -156,6 +166,11 @@ export function ReposView(): JSX.Element {
     if (focus === null) return
     const index = rows.findIndex((row) => isRepoRow(row) && row.node.key === focus)
     if (index === -1) {
+      // A filtered-out repository is revealed by clearing the filter first.
+      if (query !== '') {
+        onClearFilter()
+        return
+      }
       if (collapsed.size > 0) {
         setCollapsed(new Set())
         return
@@ -178,7 +193,7 @@ export function ReposView(): JSX.Element {
     setSelected(new Set([focus]))
     virtualizer.scrollToIndex(index, { align: 'center' })
     tree.consumeRepoFocus()
-  }, [tree, rows, records, collapsed, virtualizer])
+  }, [tree, rows, records, collapsed, virtualizer, query, onClearFilter])
 
   const expandable = (node: RepoNode): boolean => node.hasChildren
 
@@ -339,7 +354,9 @@ export function ReposView(): JSX.Element {
         }}
       >
         {rows.length === 0 && (
-          <p className="px-3 py-4 text-sm text-muted">{t('repos.emptyFiltered')}</p>
+          <p className="px-3 py-4 text-sm text-muted">
+            {query !== '' ? t('repos.noMatches', { query }) : t('repos.emptyFiltered')}
+          </p>
         )}
         <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
           {virtualizer.getVirtualItems().map((item) => {
@@ -489,7 +506,7 @@ export function ReposView(): JSX.Element {
                   />
                 )}
                 <span className="max-w-[50%] min-w-0 shrink-0 truncate font-medium text-ink">
-                  {record.name}
+                  {query !== '' ? <HighlightText text={record.name} query={query} /> : record.name}
                 </span>
                 {label !== '' && (
                   <span className="min-w-0 truncate font-mono text-xs text-muted">{label}</span>

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState, type JSX } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { RepoRecord, RepoStatus } from '@gitreedesk/shared'
 import { useShellLayout } from '../contexts/layout'
@@ -25,7 +25,9 @@ import {
   FolderIcon,
   IgnoreIcon,
   RepoIcon,
-  SlidersIcon
+  SearchIcon,
+  SlidersIcon,
+  XIcon
 } from './icons'
 
 const VIEWS: readonly TreeViewKind[] = ['explorer', 'repos']
@@ -39,16 +41,72 @@ const NO_PATTERNS: readonly string[] = []
 export function ExplorerSidebar(): JSX.Element {
   const { descriptor } = useWorkspace()
   const tree = useTreeUi()
+  const [filter, setFilter] = useState('')
+  const root = descriptor?.root ?? ''
+  const clearFilter = useCallback(() => setFilter(''), [])
+
+  // Switching workspaces starts from a clean, unfiltered tree.
+  useEffect(() => {
+    setFilter('')
+  }, [root])
 
   if (descriptor === null) return <div className="min-h-0 flex-1 overflow-auto" />
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <TreeHeader />
+      <TreeSearchInput value={filter} onChange={setFilter} />
       {tree.view === 'explorer' ? (
-        <ExplorerView key={descriptor.root} />
+        <ExplorerView key={descriptor.root} filter={filter} onClearFilter={clearFilter} />
       ) : (
-        <ReposView key={descriptor.root} />
+        <ReposView key={descriptor.root} filter={filter} onClearFilter={clearFilter} />
+      )}
+    </div>
+  )
+}
+
+/** Always-visible filter box above the Explorer / Repositories trees. */
+function TreeSearchInput({
+  value,
+  onChange
+}: {
+  value: string
+  onChange: (value: string) => void
+}): JSX.Element {
+  const { t } = useTranslation()
+  const inputRef = useRef<HTMLInputElement | null>(null)
+  return (
+    <div className="flex h-8 shrink-0 items-center gap-1.5 border-b border-line px-2">
+      <SearchIcon className="size-3.5 shrink-0 text-muted" />
+      <input
+        ref={inputRef}
+        type="text"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key !== 'Escape') return
+          event.stopPropagation()
+          onChange('')
+        }}
+        placeholder={t('explorer.filterPlaceholder')}
+        aria-label={t('explorer.filterPlaceholder')}
+        spellCheck={false}
+        autoComplete="off"
+        className="min-w-0 flex-1 bg-transparent text-xs text-ink outline-none placeholder:text-muted"
+      />
+      {value !== '' && (
+        <button
+          type="button"
+          title={t('explorer.filterClear')}
+          aria-label={t('explorer.filterClear')}
+          className="shrink-0 rounded p-0.5 text-muted hover:bg-ink/5 hover:text-ink"
+          onClick={() => {
+            onChange('')
+            inputRef.current?.focus()
+          }}
+        >
+          <XIcon className="size-3.5" />
+        </button>
       )}
     </div>
   )

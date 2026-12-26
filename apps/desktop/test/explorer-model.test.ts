@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { FsEntry } from '@gitreedesk/shared'
-import { ancestorsWithin, sortEntries, visibleRows } from '../src/renderer/src/tree/explorer-model'
+import { ancestorsWithin, searchRows, sortEntries, visibleRows } from '../src/renderer/src/tree/explorer-model'
 
 const entry = (name: string, kind: FsEntry['kind'], dir = '/ws'): FsEntry => ({
   name,
@@ -73,5 +73,55 @@ describe('ancestorsWithin', () => {
     expect(ancestorsWithin('/ws', '/ws/a/b')).toEqual(['/ws/a'])
     expect(ancestorsWithin('/ws', '/ws/a')).toEqual([])
     expect(ancestorsWithin('/ws', '/other/a')).toEqual([])
+  })
+})
+
+describe('searchRows', () => {
+  const collator = new Intl.Collator('en')
+  const children = new Map<string, readonly FsEntry[]>([
+    ['/ws', [entry('src', 'dir'), entry('README.md', 'file'), entry('notes', 'dir')]],
+    ['/ws/src', [entry('index.ts', 'file', '/ws/src')]]
+  ])
+  const labels = (rows: ReturnType<typeof searchRows>): string[] =>
+    rows.map((row) => `${row.depth}:${row.name}`)
+
+  it('returns loaded matches with their ancestor folders expanded', () => {
+    const rows = searchRows('/ws', children, [], new Set(), 'index', collator)
+    expect(labels(rows)).toEqual(['0:src', '1:index.ts'])
+    expect(rows[0]).toMatchObject({ expandable: true, expanded: true })
+    expect(rows[1]).toMatchObject({ expandable: false, expanded: false })
+  })
+
+  it('adds deep matches from disk and synthesizes their parent chain', () => {
+    const found: FsEntry[] = [
+      { name: 'config.yaml', path: '/ws/packages/app/config/config.yaml', kind: 'file' }
+    ]
+    const rows = searchRows('/ws', children, found, new Set(), 'config', collator)
+    expect(labels(rows)).toEqual(['0:packages', '1:app', '2:config', '3:config.yaml'])
+  })
+
+  it('drops folders the user collapsed during the search without losing their siblings', () => {
+    const found: FsEntry[] = [
+      { name: 'config.yaml', path: '/ws/packages/app/config/config.yaml', kind: 'file' },
+      { name: 'config.md', path: '/ws/docs/config.md', kind: 'file' }
+    ]
+    const rows = searchRows('/ws', children, found, new Set(['/ws/packages']), 'config', collator)
+    expect(labels(rows)).toEqual(['0:docs', '1:config.md', '0:packages'])
+    expect(rows[2]).toMatchObject({ expandable: true, expanded: false })
+  })
+
+  it('shows a matching folder as a plain row when nothing below it matches', () => {
+    const rows = searchRows('/ws', children, [], new Set(), 'notes', collator)
+    expect(labels(rows)).toEqual(['0:notes'])
+    expect(rows[0]).toMatchObject({ expandable: false, expanded: false })
+  })
+
+  it('matches relative paths when the query contains a slash', () => {
+    const rows = searchRows('/ws', children, [], new Set(), 'src/index', collator)
+    expect(labels(rows)).toEqual(['0:src', '1:index.ts'])
+  })
+
+  it('returns nothing for an empty or whitespace-only query', () => {
+    expect(searchRows('/ws', children, [], new Set(), '   ', collator)).toEqual([])
   })
 })

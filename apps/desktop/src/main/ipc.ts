@@ -269,6 +269,7 @@ function createHandlers(
     'terminal:kill': (request) => terminals.kill(request),
     'terminal:dispose': (request) => terminals.disposeSession(request),
     'fs:readDir': (request) => service.readDir(request.path),
+    'fs:searchEntries': (request) => service.searchEntries(request),
     'fs:readFile': (request) => service.readFileForEditor(request),
     'fs:stat': (request) => service.statPath(request),
     'fs:writeFile': (request) => service.writeFileForEditor(request),

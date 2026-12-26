@@ -119,6 +119,21 @@ export interface FsReadDirRequest {
   path: string
 }
 
+export interface FsSearchRequest {
+  /** Folder to search below (inside the workspace). */
+  path: string
+  /** Case-insensitive text matched against entry names (or relative paths when it contains `/`). */
+  query: string
+  /** Maximum number of matching entries returned. */
+  limit?: number
+}
+
+export interface FsSearchResponse {
+  entries: FsEntry[]
+  /** True when the walk hit the entry or result limit before finishing. */
+  truncated: boolean
+}
+
 export interface FsCreateRequest {
   parent: string
   name: string
@@ -1355,6 +1370,7 @@ export interface InvokeMap {
   'terminal:kill': { request: TerminalSessionRefRequest; response: null }
   'terminal:dispose': { request: TerminalSessionRefRequest; response: null }
   'fs:readDir': { request: FsReadDirRequest; response: { entries: FsEntry[] } }
+  'fs:searchEntries': { request: FsSearchRequest; response: FsSearchResponse }
   'fs:readFile': { request: FsReadFileRequest; response: FsReadFileResponse }
   'fs:stat': { request: FsPathRequest; response: FsStatResponse }
   'fs:writeFile': { request: FsWriteFileRequest; response: FsWriteFileResponse }
@@ -1518,6 +1534,7 @@ export const INVOKE_CHANNELS = [
   'terminal:kill',
   'terminal:dispose',
   'fs:readDir',
+  'fs:searchEntries',
   'fs:readFile',
   'fs:stat',
   'fs:writeFile',

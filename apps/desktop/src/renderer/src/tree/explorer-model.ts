@@ -67,3 +67,93 @@ export function ancestorsWithin(root: string, path: string): string[] {
   }
   return ancestors
 }
+
+/** True when a name (or relative path for queries containing `/`) matches the filter text. */
+export function matchesExplorerFilter(name: string, relativePath: string, query: string): boolean {
+  const needle = query.trim().toLowerCase()
+  if (needle.length === 0) return true
+  if (needle.includes('/')) return relativePath.toLowerCase().includes(needle)
+  return name.toLowerCase().includes(needle)
+}
+
+/**
+ * Rows for the Explorer filter: entries whose name matches, taken from everything
+ * already loaded plus deep matches found on disk, keeping ancestor folders for
+ * context. Matching directories expand only to reveal matching descendants;
+ * `collapsed` holds directories the user folded during this search. The caller's
+ * loaded children and expansion state are never mutated, so clearing the query
+ * restores the tree exactly as it was.
+ */
+export function searchRows(
+  root: string,
+  loaded: ReadonlyMap<string, readonly FsEntry[]>,
+  found: readonly FsEntry[],
+  collapsed: ReadonlySet<string>,
+  query: string,
+  collator: Intl.Collator
+): ExplorerRow[] {
+  const needle = query.trim().toLowerCase()
+  if (needle.length === 0 || root === '') return []
+
+  const nameOf = (path: string): string => {
+    const index = path.lastIndexOf('/')
+    return index < 0 ? path : path.slice(index + 1)
+  }
+  const parentOf = (path: string): string => path.slice(0, path.lastIndexOf('/'))
+
+  const matches: FsEntry[] = []
+  const seen = new Set<string>()
+  const consider = (entry: FsEntry): void => {
+    if (entry.path === root || !entry.path.startsWith(`${root}/`) || seen.has(entry.path)) return
+    seen.add(entry.path)
+    const relative = entry.path.slice(root.length + 1)
+    if (matchesExplorerFilter(entry.name, relative, needle)) matches.push(entry)
+  }
+
+  for (const entries of loaded.values()) {
+    for (const entry of entries) consider(entry)
+  }
+  for (const entry of found) consider(entry)
+  if (matches.length === 0) return []
+
+  const childrenOf = new Map<string, FsEntry[]>()
+  const put = (parent: string, entry: FsEntry): void => {
+    const bucket = childrenOf.get(parent)
+    if (bucket === undefined) childrenOf.set(parent, [entry])
+    else if (!bucket.some((existing) => existing.path === entry.path)) bucket.push(entry)
+  }
+
+  // Ancestors of matches (including deep ones not loaded in the tree) are
+  // synthesized as folder rows so the hierarchy stays visible.
+  const expandableDirs = new Set<string>()
+  for (const entry of matches) {
+    put(parentOf(entry.path), entry)
+    for (const ancestor of ancestorsWithin(root, entry.path)) {
+      put(parentOf(ancestor), { name: nameOf(ancestor), path: ancestor, kind: 'dir' })
+      expandableDirs.add(ancestor)
+    }
+  }
+
+  // Dirs with matching descendants get a chevron; others are plain rows.
+
+  const rows: ExplorerRow[] = []
+  const walk = (dir: string, depth: number): void => {
+    const entries = childrenOf.get(dir)
+    if (entries === undefined) return
+    for (const entry of sortEntries(entries, collator)) {
+      const expandable = entry.kind === 'dir' && expandableDirs.has(entry.path)
+      const expanded = expandable && !collapsed.has(entry.path)
+      rows.push({
+        path: entry.path,
+        name: entry.name,
+        kind: entry.kind,
+        depth,
+        expandable,
+        expanded
+      })
+      if (expanded) walk(entry.path, depth + 1)
+    }
+  }
+  walk(root, 0)
+  return rows
+}

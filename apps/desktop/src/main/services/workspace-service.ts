@@ -10,6 +10,8 @@ import type {
   FileHistoryEntry,
   FsEntry,
   FsEntryKind,
+  FsSearchRequest,
+  FsSearchResponse,
   FsPathRequest,
   FsReadFileRequest,
   FsReadFileResponse,
@@ -2556,6 +2558,65 @@ export class WorkspaceService {
       entries.push({ name: dirent.name, path: posix.join(dir, dirent.name), kind })
     }
     return { entries }
+  }
+
+  /**
+   * Name search below a folder for the Explorer filter. Skips VCS metadata,
+   * dependency trees and the workspace excludes, does not follow symlinks, and
+   * stops at a result or visited-entry limit so huge folders cannot stall it.
+   */
+  async searchEntries(request: FsSearchRequest): Promise<FsSearchResponse> {
+    const session = this.#requireSession()
+    const base = await this.resolveInside(request.path)
+    const needle = request.query.trim().toLowerCase()
+    if (needle.length === 0) return { entries: [], truncated: false }
+    const limit = Math.min(Math.max(request.limit ?? 200, 1), 500)
+    const maxVisited = 80_000
+    const byPath = needle.includes('/')
+    const exclude = createPathMatcher(session.config.exclude)
+    const entries: FsEntry[] = []
+    const queue: string[] = [base]
+    let visited = 0
+    let truncated = false
+    while (queue.length > 0 && !truncated) {
+      const dir = queue.shift()
+      if (dir === undefined) break
+      const dirents = await readdir(dir, { withFileTypes: true }).catch(() => null)
+      if (dirents === null) continue
+      for (const dirent of dirents) {
+        visited += 1
+        if (visited > maxVisited) {
+          truncated = true
+          break
+        }
+        const name = dirent.name
+        if (name === '.git' || name === 'node_modules' || name === '.svn' || name === '.hg') continue
+        const child = posix.join(dir, name)
+        const relative = posix.relative(session.root, child)
+        if (exclude(relative)) continue
+        const kind: FsEntryKind | null = dirent.isDirectory()
+          ? 'dir'
+          : dirent.isSymbolicLink()
+            ? 'symlink'
+            : dirent.isFile()
+              ? 'file'
+              : null
+        if (kind === null) continue
+        const matched = byPath
+          ? relative.toLowerCase().includes(needle)
+          : name.toLowerCase().includes(needle)
+        if (matched) {
+          if (entries.length >= limit) {
+            truncated = true
+            break
+          }
+          entries.push({ name, path: child, kind })
+        }
+        if (kind === 'dir') queue.push(child)
+      }
+    }
+    entries.sort((a, b) => a.path.localeCompare(b.path))
+    return { entries, truncated }
   }
 
   /** Reads a file for the editor: text, image preview data or a size verdict. */

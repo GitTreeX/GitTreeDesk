@@ -289,6 +289,44 @@ describe('status helpers', () => {
   })
 })
 
+describe('buildReposTree query filter', () => {
+  const records = [
+    record({ path: '/ws/backend/api' }),
+    record({ path: '/ws/backend/worker' }),
+    record({ path: '/ws/frontend/site' })
+  ]
+
+  it('keeps only matching repositories under their group', () => {
+    const rows = buildReposTree(records, { ...baseOptions, query: 'api' })
+    expect(summarize(rows)).toEqual(['#backend', 'api'])
+  })
+
+  it('matches relative paths and ignores case', () => {
+    const rows = buildReposTree(records, { ...baseOptions, query: 'BACKEND/' })
+    expect(summarize(rows)).toEqual(['#backend', 'api', 'worker'])
+  })
+
+  it('keeps an ancestor repository when only its nested checkout matches', () => {
+    const parent = record({ path: '/ws/project', name: 'project' })
+    const sub = record({
+      path: '/ws/project/vendor/lib',
+      parentId: parent.id,
+      id: `${parent.path}/.git/modules/vendor/lib`,
+      relPath: 'project/vendor/lib'
+    })
+    const rows = buildReposTree([parent, sub], {
+      ...baseOptions,
+      expanded: new Set<string>(),
+      query: 'lib'
+    })
+    expect(summarize(rows)).toEqual(['project', '  lib'])
+  })
+
+  it('returns no rows when nothing matches', () => {
+    expect(buildReposTree(records, { ...baseOptions, query: 'zzz' })).toEqual([])
+  })
+})
+
 describe('tree navigation', () => {
   const rows = [{ selectable: false }, { selectable: true }, { selectable: false }, { selectable: true }]
   const isSelectable = (row: (typeof rows)[number]): boolean => row.selectable

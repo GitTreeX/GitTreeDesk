@@ -54,6 +54,8 @@ export interface ReposTreeOptions {
   expanded: ReadonlySet<string> | null
   /** Uninitialized submodule placeholders, keyed by the parent checkout path. */
   pendingSubmodules?: ReadonlyMap<string, readonly PendingSubmodule[]>
+  /** Free-text filter matched against repository names and relative paths. */
+  query?: string
 }
 
 export function isDirty(status: RepoStatus): boolean {
@@ -170,6 +172,16 @@ function matchesTree(
 ): boolean {
   if (!isVisibleRecord(record, options)) return false
   const { filters } = options
+  const needle = filterNeedle(options)
+  if (needle.length > 0) {
+    const hit = subtreeHas(
+      record,
+      childrenOf,
+      options,
+      (candidate) => isVisibleRecord(candidate, options) && matchesQuery(candidate, needle)
+    )
+    if (!hit) return false
+  }
   if (!hasActiveFilters(filters)) return true
   if (
     filters.scope !== 'all' &&
@@ -202,6 +214,18 @@ function matchesTree(
     return false
   }
   return true
+}
+
+function filterNeedle(options: ReposTreeOptions): string {
+  return (options.query ?? '').trim().toLowerCase()
+}
+
+function matchesQuery(record: RepoRecord, needle: string): boolean {
+  return record.relPath.toLowerCase().includes(needle) || record.name.toLowerCase().includes(needle)
+}
+
+function matchesQueryPath(item: PendingSubmodule, needle: string): boolean {
+  return item.name.toLowerCase().includes(needle) || item.path.toLowerCase().includes(needle)
 }
 
 function subtreeHas(
@@ -257,11 +281,28 @@ function pushRepoRow(
   options: ReposTreeOptions
 ): void {
   if (!isVisibleRecord(record, options)) return
+  const needle = filterNeedle(options)
+  const searching = needle.length > 0
   const children = (childrenOf.get(record.path) ?? []).filter(
-    (child) => isVisibleRecord(child, options) && matchesScope(child, options)
+    (child) =>
+      isVisibleRecord(child, options) &&
+      matchesScope(child, options) &&
+      (!searching ||
+        subtreeHas(
+          child,
+          childrenOf,
+          options,
+          (candidate) => isVisibleRecord(candidate, options) && matchesQuery(candidate, needle)
+        ))
   )
-  const pending = options.pendingSubmodules?.get(record.path) ?? []
-  const expanded = options.expanded === null ? true : options.expanded.has(record.path)
+  const allPending = options.pendingSubmodules?.get(record.path) ?? []
+  const pending = searching
+    ? allPending.filter((item) => matchesQueryPath(item, needle))
+    : allPending
+  const hasMore = children.length > 0 || pending.length > 0
+  // While filtering, matched repositories expand so their matches are visible.
+  const expanded =
+    options.expanded === null || options.expanded.has(record.path) || (searching && hasMore)
 
   rows.push({
     type: 'repo',
@@ -272,7 +313,7 @@ function pushRepoRow(
       depth,
       isMain: record.kind !== 'worktree',
       isSubmodule: isSubmoduleRecord(record),
-      hasChildren: children.length > 0 || pending.length > 0,
+      hasChildren: hasMore,
       hasWorktreeChildren: children.some((child) => child.kind === 'worktree'),
       expanded,
       childCount: children.length + pending.length

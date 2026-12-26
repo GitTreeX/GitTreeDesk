@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type JSX, type KeyboardEvent, type MouseEvent } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type JSX,
+  type KeyboardEvent,
+  type MouseEvent
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import {
@@ -22,10 +31,11 @@ import { useWorkspace } from '../contexts/workspace'
 import { notify, notifyError } from '../notify'
 import { WORKTREE_SOURCE, compareSourceItems, sourceLabel } from '../lib/compare-sources'
 import { rowHeightFor } from '../theme'
-import { ancestorsWithin, visibleRows, type ExplorerRow } from '../tree/explorer-model'
+import { ancestorsWithin, searchRows, visibleRows, type ExplorerRow } from '../tree/explorer-model'
 import { CompareFilesDialog } from './CompareFilesDialog'
 import { ContextMenu, type ContextMenuItem } from './ContextMenu'
 import { ConfirmDialog } from './ConfirmDialog'
+import { HighlightText } from './HighlightText'
 import { PromptDialog } from './PromptDialog'
 import { branchLabel, RepoBadges } from './RepoBadges'
 import {
@@ -39,6 +49,15 @@ import {
 } from './icons'
 
 const EMPTY_CHILDREN: ReadonlyMap<string, readonly FsEntry[]> = new Map()
+const EMPTY_ENTRIES: readonly FsEntry[] = []
+const SEARCH_DEBOUNCE_MS = 200
+const SEARCH_LIMIT = 200
+
+interface FoundEntries {
+  query: string
+  entries: FsEntry[]
+  truncated: boolean
+}
 
 function parentOf(path: string): string | null {
   const index = path.lastIndexOf('/')
@@ -75,7 +94,13 @@ interface FolderCompare {
   files: readonly FileChange[]
 }
 
-export function ExplorerView(): JSX.Element {
+export function ExplorerView({
+  filter,
+  onClearFilter
+}: {
+  filter: string
+  onClearFilter: () => void
+}): JSX.Element {
   const { t } = useTranslation()
   const { descriptor, statuses, open: openWorkspace } = useWorkspace()
   const ignoredChanges = descriptor?.config.ignoredChanges
@@ -112,6 +137,12 @@ export function ExplorerView(): JSX.Element {
   const [newEntry, setNewEntry] = useState<NewEntryState | null>(null)
   const [renaming, setRenaming] = useState<ExplorerRow | null>(null)
   const [trashing, setTrashing] = useState<ExplorerRow | null>(null)
+  const [found, setFound] = useState<FoundEntries | null>(null)
+  const [searchPending, setSearchPending] = useState(false)
+  const [searchCollapsed, setSearchCollapsed] = useState<ReadonlySet<string>>(new Set())
+
+  const query = filter.trim()
+  const searchActive = query.length > 0
 
   const childrenRef = useRef(children)
   childrenRef.current = children
@@ -122,11 +153,53 @@ export function ExplorerView(): JSX.Element {
 
   const collator = useMemo(() => new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' }), [])
 
-  const rows = useMemo(
+  const normalRows = useMemo(
     () => (root === '' ? [] : visibleRows(root, children, expanded, collator)),
     [root, children, expanded, collator]
   )
+  const extraEntries = found !== null && found.query === query ? found.entries : EMPTY_ENTRIES
+  const filteredRows = useMemo(
+    () =>
+      searchActive
+        ? searchRows(root, children, extraEntries, searchCollapsed, query, collator)
+        : [],
+    [searchActive, root, children, extraEntries, searchCollapsed, query, collator]
+  )
+  const rows = searchActive ? filteredRows : normalRows
   rowsRef.current = rows
+  const searchTruncated = searchActive && found !== null && found.query === query && found.truncated
+
+  // Deep matches under folders that were never expanded are looked up on disk
+  // after a short pause in typing; results carry their query so late replies for
+  // an older query are never merged into the current list.
+  useEffect(() => {
+    setSearchCollapsed(new Set())
+    if (root === '' || query === '') {
+      setFound(null)
+      setSearchPending(false)
+      return
+    }
+    let cancelled = false
+    setSearchPending(true)
+    const timer = window.setTimeout(() => {
+      void api
+        .invoke('fs:searchEntries', { path: root, query, limit: SEARCH_LIMIT })
+        .then((result) => {
+          if (cancelled) return
+          setFound({ query, entries: result.entries, truncated: result.truncated })
+          setSearchPending(false)
+        })
+        .catch(() => {
+          if (cancelled) return
+          setFound({ query, entries: [], truncated: false })
+          setSearchPending(false)
+        })
+    }, SEARCH_DEBOUNCE_MS)
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [root, query])
 
   const recordByPath = useMemo(() => {
     const map = new Map<string, RepoRecord>()
@@ -262,6 +335,17 @@ export function ExplorerView(): JSX.Element {
 
   const toggleExpand = useCallback(
     (row: ExplorerRow): void => {
+      if (row.kind !== 'dir') return
+      // While filtering, expansion only affects the temporary search view.
+      if (searchActive) {
+        setSearchCollapsed((current) => {
+          const next = new Set(current)
+          if (next.has(row.path)) next.delete(row.path)
+          else next.add(row.path)
+          return next
+        })
+        return
+      }
       if (!row.expandable) return
       if (expanded.has(row.path)) {
         setExpanded((current) => {
@@ -274,16 +358,23 @@ export function ExplorerView(): JSX.Element {
       setExpanded((current) => new Set(current).add(row.path))
       if (!childrenRef.current.has(row.path)) void load(row.path, false)
     },
-    [expanded, load]
+    [searchActive, expanded, load]
   )
 
-  const collapse = useCallback((path: string) => {
-    setExpanded((current) => {
-      const next = new Set(current)
-      next.delete(path)
-      return next
-    })
-  }, [])
+  const collapse = useCallback(
+    (path: string) => {
+      if (searchActive) {
+        setSearchCollapsed((current) => (current.has(path) ? current : new Set(current).add(path)))
+        return
+      }
+      setExpanded((current) => {
+        const next = new Set(current)
+        next.delete(path)
+        return next
+      })
+    },
+    [searchActive]
+  )
 
   const openFile = useCallback(
     (path: string, preview: boolean): void => {
@@ -298,6 +389,8 @@ export function ExplorerView(): JSX.Element {
   useEffect(() => {
     if (pendingReveal === null) return
     tree.consumeExplorerReveal()
+    // A reveal targets the real tree; drop any filter that would hide the row.
+    if (searchActive) onClearFilter()
     const target = pendingReveal.path
     if (root === '' || !target.startsWith(`${root}/`)) return
     void (async () => {
@@ -309,7 +402,7 @@ export function ExplorerView(): JSX.Element {
       setCursorPath(target)
       pendingScrollRef.current = pendingReveal
     })()
-  }, [pendingReveal, root, load, tree])
+  }, [pendingReveal, root, load, tree, searchActive, onClearFilter])
 
   useEffect(() => {
     const request = pendingScrollRef.current
@@ -574,7 +667,7 @@ export function ExplorerView(): JSX.Element {
       case 'ArrowRight': {
         event.preventDefault()
         if (row === undefined) return
-        if (row.expandable && !expanded.has(row.path)) {
+        if (row.expandable && !row.expanded) {
           toggleExpand(row)
         } else {
           const child = rows[current + 1]
@@ -585,7 +678,7 @@ export function ExplorerView(): JSX.Element {
       case 'ArrowLeft': {
         event.preventDefault()
         if (row === undefined) return
-        if (row.expandable && expanded.has(row.path)) {
+        if (row.expandable && row.expanded) {
           collapse(row.path)
         } else {
           for (let index = current - 1; index >= 0; index -= 1) {
@@ -606,8 +699,9 @@ export function ExplorerView(): JSX.Element {
           setRenaming(row)
           break
         }
-        if (row.expandable) toggleExpand(row)
-        else openFile(row.path, false)
+        if (row.kind === 'dir') {
+          if (row.expandable) toggleExpand(row)
+        } else openFile(row.path, false)
         break
       }
       default:
@@ -694,6 +788,15 @@ export function ExplorerView(): JSX.Element {
         onNewFile={() => actions.newFile()}
         onNewFolder={() => actions.newFolder()}
       />
+      {searchActive && (searchPending || searchTruncated) && (
+        <div className="flex h-6 shrink-0 items-center gap-2 border-b border-line px-3 text-xs text-muted">
+          <span className="truncate">
+            {searchPending
+              ? t('explorer.searching')
+              : t('explorer.searchTruncated', { count: SEARCH_LIMIT })}
+          </span>
+        </div>
+      )}
       <div
         ref={scrollRef}
         tabIndex={0}
@@ -708,7 +811,12 @@ export function ExplorerView(): JSX.Element {
           }
         }}
       >
-        {empty && rootError !== null && (
+        {empty && searchActive && !searchPending && (
+          <div className="px-3 py-4">
+            <p className="text-sm text-muted">{t('explorer.noMatches', { query })}</p>
+          </div>
+        )}
+        {empty && !searchActive && rootError !== null && (
           <div className="px-3 py-4">
             <p className="text-sm text-ink">{t('explorer.loadFailed')}</p>
             <button
@@ -720,7 +828,7 @@ export function ExplorerView(): JSX.Element {
             </button>
           </div>
         )}
-        {empty && rootError === null && (
+        {empty && !searchActive && rootError === null && (
           <div className="px-3 py-4">
             <p className="text-sm text-muted">{t('explorer.empty')}</p>
             <button
@@ -760,9 +868,9 @@ export function ExplorerView(): JSX.Element {
                 }}
                 onClick={() => {
                   selectPath(row.path)
-                  if (!row.expandable) openFile(row.path, true)
+                  if (row.kind !== 'dir') openFile(row.path, true)
                 }}
-                onDoubleClick={() => (row.expandable ? toggleExpand(row) : openFile(row.path, false))}
+                onDoubleClick={() => (row.kind === 'dir' ? toggleExpand(row) : openFile(row.path, false))}
                 onContextMenu={(event: MouseEvent<HTMLDivElement>) => {
                   event.preventDefault()
                   selectPath(row.path)
@@ -789,7 +897,7 @@ export function ExplorerView(): JSX.Element {
                     record !== undefined ? 'font-medium' : ''
                   }`}
                 >
-                  {row.name}
+                  {searchActive ? <HighlightText text={row.name} query={query} /> : row.name}
                 </span>
                 {record !== undefined && (
                   <>

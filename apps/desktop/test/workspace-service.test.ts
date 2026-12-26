@@ -1719,4 +1719,40 @@ describe('submodule operations', () => {
     await instance.setIgnoredChanges({ repo: 'app', patterns: [] })
     expect(JSON.parse(await readFile(join(root, '.gitreedesk', 'workspace.json'), 'utf8')).ignoredChanges).toBeUndefined()
   }, 60_000)
+
+  it('searches entry names while skipping dependency trees and configured excludes', async () => {
+    const root = await tempDir('gtd-svc-search-')
+    const userData = await tempDir('gtd-svc-data-')
+    await mkdir(join(root, '.gitreedesk'), { recursive: true })
+    await writeFile(
+      join(root, '.gitreedesk', 'workspace.json'),
+      JSON.stringify({ exclude: ['vendor/**'] })
+    )
+    await mkdir(join(root, 'src', 'config'), { recursive: true })
+    await writeFile(join(root, 'src', 'config', 'app.config.ts'), 'x')
+    await mkdir(join(root, 'node_modules', 'config'), { recursive: true })
+    await writeFile(join(root, 'node_modules', 'config', 'index.js'), 'x')
+    await mkdir(join(root, 'vendor', 'config'), { recursive: true })
+    await writeFile(join(root, 'vendor', 'config', 'lib.ts'), 'x')
+
+    const instance = service(userData, [])
+    await instance.open(root)
+    const base = real(root)
+    const relative = (entries: { path: string }[]): string[] =>
+      entries.map((entry) => entry.path.slice(base.length + 1))
+
+    const all = await instance.searchEntries({ path: base, query: 'config' })
+    expect(relative(all.entries)).toEqual(['src/config', 'src/config/app.config.ts'])
+    expect(all.truncated).toBe(false)
+
+    const limited = await instance.searchEntries({ path: base, query: 'config', limit: 1 })
+    expect(limited.entries).toHaveLength(1)
+    expect(limited.truncated).toBe(true)
+
+    const byPath = await instance.searchEntries({ path: base, query: 'src/config/app' })
+    expect(byPath.entries.map((entry) => entry.name)).toEqual(['app.config.ts'])
+
+    const blank = await instance.searchEntries({ path: base, query: '   ' })
+    expect(blank.entries).toEqual([])
+  }, 60_000)
 })

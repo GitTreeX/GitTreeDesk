@@ -388,6 +388,11 @@ export const invokeSchemas = {
   'terminal:kill': z.object({ id: sessionId }),
   'terminal:dispose': z.object({ id: sessionId }),
   'fs:readDir': z.object({ path: pathString }),
+  'fs:searchEntries': z.object({
+    path: pathString,
+    query: z.string().min(1).max(256),
+    limit: z.number().int().min(1).max(500).optional()
+  }),
   'fs:readFile': z.object({ path: pathString, allowLarge: z.boolean().optional() }),
   'fs:stat': z.object({ path: pathString }),
   'fs:writeFile': z.object({
