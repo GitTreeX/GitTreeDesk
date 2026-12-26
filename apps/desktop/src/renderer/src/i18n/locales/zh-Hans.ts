@@ -191,6 +191,17 @@ export const zhHansResource: TranslationResource = {
     switchToHorizontal: '切换为水平标签页'
   },
   editor: {
+    viewSwitcher: '在文件与改动之间切换',
+    views: {
+      file: '文件',
+      unstaged: '改动',
+      staged: '已暂存'
+    },
+    viewHints: {
+      file: '编辑工作区文件',
+      unstaged: '工作区 ↔ 暂存区（未暂存）',
+      staged: '暂存区 ↔ HEAD（已暂存）'
+    },
     readOnlyBadge: '只读',
     openInVscode: '在 VS Code 中打开',
     loading: '正在加载…',

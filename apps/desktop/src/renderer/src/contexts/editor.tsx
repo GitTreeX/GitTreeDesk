@@ -26,6 +26,20 @@ export interface RepoTabInfo {
   name: string
 }
 
+/** Which view a file tab shows: the editable file, or a diff of it. */
+export type FileViewMode = 'file' | 'unstaged' | 'staged'
+
+/** Comparison shown by a file tab while it is in the diff view. */
+export interface FileDiffState {
+  /** Repo-relative path of the new side. */
+  path: string
+  origPath: string | undefined
+  from: DiffSource
+  to: DiffSource
+  /** Preview only: hunk staging actions are hidden (used for ignored changes). */
+  readOnly?: boolean
+}
+
 export interface FileTab {
   kind: 'file'
   id: string
@@ -35,20 +49,19 @@ export interface FileTab {
   /** Line to reveal; re-requesting bumps {@link focusTicket}. */
   line: number | undefined
   focusTicket: number
+  /** Repository owning the file; enables the File / Changes / Staged switcher. */
+  repo?: RepoTabInfo
+  /** Repo-relative path of the new side. */
+  relPath?: string
+  origPath?: string | null
+  /** Defaults to the editable file view. */
+  view?: 'file' | 'diff'
+  /** Present while {@link view} is `'diff'`. */
+  diff?: FileDiffState
 }
 
-export interface DiffTab {
-  kind: 'diff'
-  id: string
-  repo: RepoTabInfo
-  /** Repo-relative path of the new side. */
-  path: string
-  origPath: string | null
-  from: DiffSource
-  to: DiffSource
-  /** Preview only: hunk staging actions are hidden (used for ignored changes). */
-  readOnly?: boolean
-}
+/** A file tab known to belong to a repository and to be showing a comparison. */
+export type FileDiffTab = FileTab & { repo: RepoTabInfo; diff: FileDiffState }
 
 export interface CommitTab {
   kind: 'commit'
@@ -86,7 +99,7 @@ export interface ShortcutsTab {
   id: string
 }
 
-export type EditorTab = FileTab | DiffTab | CommitTab | CompareTab | GraphTab | SettingsTab | ShortcutsTab
+export type EditorTab = FileTab | CommitTab | CompareTab | GraphTab | SettingsTab | ShortcutsTab
 
 export const SETTINGS_TAB_ID = 'settings'
 export const SHORTCUTS_TAB_ID = 'shortcuts'
@@ -119,10 +132,6 @@ export interface ScmDiffSpec {
 
 export function fileTabId(path: string): string {
   return `file:${path}`
-}
-
-export function diffTabId(gitDir: string, path: string): string {
-  return `diff:${gitDir}\u0000${path}`
 }
 
 export function commitTabId(gitDir: string, sha: string, path: string): string {
@@ -165,7 +174,6 @@ export function tabLabel(tab: EditorTab): string {
   if (tab.kind === 'graph') return `${tab.repo.name} (Graph)`
   if (tab.kind === 'settings') return 'Settings'
   if (tab.kind === 'shortcuts') return 'Shortcuts'
-  if (tab.kind === 'diff') return baseName(tab.path)
   if (tab.kind === 'compare') return `${baseName(tab.leftPath)} ⇄ ${baseName(tab.rightPath)}`
   return `${baseName(tab.path)} @ ${tab.sha.slice(0, 7)}`
 }
@@ -213,6 +221,8 @@ interface EditorContextValue {
   canNavigateForward: () => boolean
   navigateForward: () => void
   setDiffSource: (id: string, from: DiffSource) => void
+  /** Switches a repository file tab between its file, working-tree diff and staged diff views. */
+  setFileView: (id: string, view: FileViewMode) => void
   activateTab: (id: string) => void
   pinTab: (id: string) => void
   setTabDirty: (id: string, dirty: boolean) => void
@@ -274,6 +284,21 @@ export function EditorProvider({ children }: { children: ReactNode }): JSX.Eleme
   const workspace = useWorkspace()
   const root = workspace.descriptor?.root ?? null
   const [state, setState] = useState<EditorState>(INITIAL_STATE)
+  const recordsRef = useRef<readonly RepoRecord[]>([])
+  recordsRef.current = workspace.descriptor?.records ?? []
+  /** Finds the innermost repository containing an absolute file path. */
+  const locateRepo = useCallback(
+    (absPath: string): { repo: RepoTabInfo; relPath: string } | null => {
+      let best: RepoRecord | null = null
+      for (const record of recordsRef.current) {
+        if (!absPath.startsWith(`${record.path}/`)) continue
+        if (best === null || record.path.length > best.path.length) best = record
+      }
+      if (best === null) return null
+      return { repo: repoInfoOf(best), relPath: absPath.slice(best.path.length + 1) }
+    },
+    []
+  )
   const [closePrompt, setClosePrompt] = useState<readonly string[] | null>(null)
   const [quickOpen, setQuickOpen] = useState(false)
   const fileActions = useRef<Map<string, FileTabActions>>(new Map())
@@ -313,15 +338,22 @@ export function EditorProvider({ children }: { children: ReactNode }): JSX.Eleme
   const openFileAt = useCallback(
     (path: string, options: { preview?: boolean; line?: number } | undefined, record: boolean) => {
       if (record) pushNav(path, options?.line ?? null)
+      const located = locateRepo(path)
       setState((current) => {
         const index = current.tabs.findIndex((tab) => tab.kind === 'file' && tab.path === path)
         if (index >= 0) {
           const tab = current.tabs[index] as FileTab
           const promote = options?.preview !== true && current.previewId === tab.id
-          const next: FileTab =
-            options?.line === undefined
-              ? tab
-              : { ...tab, line: options.line, focusTicket: tab.focusTicket + 1 }
+          const next: FileTab = {
+            ...tab,
+            ...(options?.line === undefined
+              ? {}
+              : { line: options.line, focusTicket: tab.focusTicket + 1 }),
+            ...(located !== null && tab.repo === undefined
+              ? { repo: located.repo, relPath: located.relPath }
+              : {}),
+            view: 'file'
+          }
           const tabs = [...current.tabs]
           tabs[index] = next
           return { tabs, activeId: tab.id, previewId: promote ? null : current.previewId, dirty: current.dirty }
@@ -334,13 +366,15 @@ export function EditorProvider({ children }: { children: ReactNode }): JSX.Eleme
             path,
             name: baseName(path),
             line: options?.line,
-            focusTicket: 0
+            focusTicket: 0,
+            view: 'file',
+            ...(located === null ? {} : { repo: located.repo, relPath: located.relPath })
           },
           options?.preview === true
         )
       })
     },
-    [pushNav]
+    [locateRepo, pushNav]
   )
 
   const openFile = useCallback(
@@ -354,8 +388,16 @@ export function EditorProvider({ children }: { children: ReactNode }): JSX.Eleme
     setState((current) => {
       const index = current.tabs.findIndex((tab) => tab.kind === 'file' && tab.path === oldPath)
       if (index === -1) return current
+      const tab = current.tabs[index] as FileTab
+      const renamed: FileTab = { ...tab, id: newId, path: newPath, name: baseName(newPath) }
+      if (tab.relPath !== undefined) {
+        const slash = tab.relPath.lastIndexOf('/')
+        const nextRel = (slash >= 0 ? tab.relPath.slice(0, slash + 1) : '') + baseName(newPath)
+        renamed.relPath = nextRel
+        if (tab.diff !== undefined) renamed.diff = { ...tab.diff, path: nextRel }
+      }
       const tabs = [...current.tabs]
-      tabs[index] = { ...(tabs[index] as FileTab), id: newId, path: newPath, name: baseName(newPath) }
+      tabs[index] = renamed
       const dirty = new Set(current.dirty)
       if (dirty.delete(oldId)) dirty.add(newId)
       return {
@@ -403,26 +445,49 @@ export function EditorProvider({ children }: { children: ReactNode }): JSX.Eleme
 
   const openDiff = useCallback(
     (repo: RepoTabInfo, spec: ScmDiffSpec, options?: { preview?: boolean; readOnly?: boolean }) => {
+      // One file, one tab: a diff of a file shares the tab it is edited in.
+      const absPath = `${repo.repoPath}/${spec.path}`
+      const diff: FileDiffState = {
+        path: spec.path,
+        origPath: spec.origPath,
+        from: spec.from,
+        to: spec.to,
+        ...(options?.readOnly === true ? { readOnly: true } : {})
+      }
       setState((current) => {
-        const id = diffTabId(repo.gitDir, spec.path)
+        const id = fileTabId(absPath)
         const index = current.tabs.findIndex((tab) => tab.id === id)
-        const next: DiffTab = {
-          kind: 'diff',
-          id,
-          repo,
-          path: spec.path,
-          origPath: spec.origPath ?? null,
-          from: spec.from,
-          to: spec.to,
-          ...(options?.readOnly === true ? { readOnly: true } : {})
-        }
         if (index >= 0) {
+          const tab = current.tabs[index] as FileTab
           const tabs = [...current.tabs]
-          tabs[index] = next
+          tabs[index] = {
+            ...tab,
+            repo,
+            relPath: spec.path,
+            origPath: spec.origPath ?? null,
+            view: 'diff',
+            diff
+          }
           const promote = options?.preview !== true && current.previewId === id
           return { tabs, activeId: id, previewId: promote ? null : current.previewId, dirty: current.dirty }
         }
-        return insertTab(current, next, options?.preview === true)
+        return insertTab(
+          current,
+          {
+            kind: 'file',
+            id,
+            path: absPath,
+            name: baseName(spec.path),
+            line: undefined,
+            focusTicket: 0,
+            repo,
+            relPath: spec.path,
+            origPath: spec.origPath ?? null,
+            view: 'diff',
+            diff
+          },
+          options?.preview === true
+        )
       })
     },
     []
@@ -507,9 +572,42 @@ export function EditorProvider({ children }: { children: ReactNode }): JSX.Eleme
     setState((current) => {
       const index = current.tabs.findIndex((tab) => tab.id === id)
       const tab = current.tabs[index]
-      if (tab === undefined || tab.kind !== 'diff') return current
+      if (tab === undefined || tab.kind !== 'file' || tab.diff === undefined) return current
       const tabs = [...current.tabs]
-      tabs[index] = { ...tab, from }
+      tabs[index] = { ...tab, view: 'diff', diff: { ...tab.diff, from } }
+      return { ...current, tabs }
+    })
+  }, [])
+
+  const setFileView = useCallback((id: string, view: FileViewMode) => {
+    setState((current) => {
+      const index = current.tabs.findIndex((tab) => tab.id === id)
+      const tab = current.tabs[index]
+      if (tab === undefined || tab.kind !== 'file' || tab.repo === undefined) return current
+      const relPath = tab.relPath ?? tab.path.slice(tab.path.lastIndexOf('/') + 1)
+      let next: FileTab
+      if (view === 'file') {
+        if (tab.view === 'file' || tab.view === undefined) return current
+        next = { ...tab, view: 'file' }
+      } else {
+        const diff: FileDiffState =
+          view === 'staged'
+            ? {
+                path: relPath,
+                origPath: tab.origPath ?? undefined,
+                from: { kind: 'rev', rev: 'HEAD' },
+                to: { kind: 'index' }
+              }
+            : {
+                path: relPath,
+                origPath: tab.origPath ?? undefined,
+                from: { kind: 'index' },
+                to: { kind: 'worktree' }
+              }
+        next = { ...tab, view: 'diff', diff }
+      }
+      const tabs = [...current.tabs]
+      tabs[index] = next
       return { ...current, tabs }
     })
   }, [])
@@ -659,6 +757,7 @@ export function EditorProvider({ children }: { children: ReactNode }): JSX.Eleme
       canNavigateForward,
       navigateForward,
       setDiffSource,
+      setFileView,
       activateTab,
       pinTab,
       setTabDirty,
@@ -694,6 +793,7 @@ export function EditorProvider({ children }: { children: ReactNode }): JSX.Eleme
       canNavigateForward,
       navigateForward,
       setDiffSource,
+      setFileView,
       activateTab,
       pinTab,
       setTabDirty,

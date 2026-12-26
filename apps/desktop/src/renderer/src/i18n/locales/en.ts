@@ -190,6 +190,17 @@ const en = {
     switchToHorizontal: 'Switch to horizontal tabs'
   },
   editor: {
+    viewSwitcher: 'Switch between the file and its changes',
+    views: {
+      file: 'File',
+      unstaged: 'Changes',
+      staged: 'Staged'
+    },
+    viewHints: {
+      file: 'Edit the working tree file',
+      unstaged: 'Working tree ↔ index (not staged)',
+      staged: 'Index ↔ HEAD (staged)'
+    },
     readOnlyBadge: 'Read-only',
     openInVscode: 'Open in VS Code',
     loading: 'Loading…',

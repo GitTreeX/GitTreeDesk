@@ -2,7 +2,14 @@ import { useCallback, useEffect, useMemo, useState, type JSX, type MouseEvent } 
 import { useTranslation } from 'react-i18next'
 import type { TabLayoutValue } from '@gitreedesk/shared'
 import { api } from '../api'
-import { tabLabel, useEditor, type EditorTab, type FileTab } from '../contexts/editor'
+import {
+  tabLabel,
+  useEditor,
+  type EditorTab,
+  type FileDiffTab,
+  type FileTab,
+  type FileViewMode
+} from '../contexts/editor'
 import { useSettings } from '../contexts/settings'
 import { useTreeUi } from '../contexts/tree'
 import { loadMonaco } from '../editor/monaco'
@@ -87,7 +94,7 @@ export function EditorArea(): JSX.Element {
             className={tab.id === editor.activeId ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}
           >
             {tab.kind === 'file' ? (
-              <FileEditor tab={tab} active={tab.id === editor.activeId} />
+              <FileTabView tab={tab} active={tab.id === editor.activeId} />
             ) : tab.kind === 'graph' ? (
               <GraphView tab={tab} />
             ) : tab.kind === 'settings' ? (
@@ -103,6 +110,73 @@ export function EditorArea(): JSX.Element {
         ))}
         {editor.closePrompt !== null && <ClosePrompt />}
       </div>
+    </div>
+  )
+}
+
+const VIEW_MODES: readonly FileViewMode[] = ['file', 'unstaged', 'staged']
+
+/** Which standard comparison a file tab currently shows; custom comparisons highlight none. */
+function viewModeOf(tab: FileTab): FileViewMode | 'custom' {
+  if (tab.view !== 'diff' || tab.diff === undefined) return 'file'
+  const { from, to } = tab.diff
+  if (from.kind === 'index' && to.kind === 'worktree') return 'unstaged'
+  if (from.kind === 'rev' && from.rev === 'HEAD' && to.kind === 'index') return 'staged'
+  return 'custom'
+}
+
+/**
+ * One tab per file: the editable document stays mounted (so unsaved edits survive) while the
+ * diff views take its place, and both headers share the File / Changes / Staged switcher.
+ */
+function FileTabView({ tab, active }: { tab: FileTab; active: boolean }): JSX.Element {
+  const view = tab.view === 'diff' && tab.diff !== undefined ? 'diff' : 'file'
+  const [fileMounted, setFileMounted] = useState(view === 'file')
+
+  useEffect(() => {
+    if (view === 'file') setFileMounted(true)
+  }, [view])
+
+  const switcher = tab.repo !== undefined ? <FileViewSwitcher tab={tab} /> : undefined
+
+  return (
+    <>
+      {fileMounted && (
+        <div className={view === 'file' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
+          <FileEditor tab={tab} active={active && view === 'file'} headerExtra={switcher} />
+        </div>
+      )}
+      {view === 'diff' && tab.repo !== undefined && tab.diff !== undefined && (
+        <FileDiffView tab={tab as FileDiffTab} headerExtra={switcher} />
+      )}
+    </>
+  )
+}
+
+function FileViewSwitcher({ tab }: { tab: FileTab }): JSX.Element {
+  const { t } = useTranslation()
+  const editor = useEditor()
+  const current = viewModeOf(tab)
+  return (
+    <div
+      role="group"
+      aria-label={t('editor.viewSwitcher')}
+      className="flex shrink-0 items-center rounded-md bg-ink/5 p-0.5 text-xs"
+    >
+      {VIEW_MODES.map((mode) => (
+        <button
+          key={mode}
+          type="button"
+          aria-pressed={current === mode}
+          title={t(`editor.viewHints.${mode}`)}
+          className={`rounded px-1.5 py-0.5 whitespace-nowrap ${
+            current === mode ? 'bg-panel text-ink shadow-sm' : 'text-muted hover:text-ink'
+          }`}
+          onClick={() => editor.setFileView(tab.id, mode)}
+        >
+          {t(`editor.views.${mode}`)}
+        </button>
+      ))}
     </div>
   )
 }

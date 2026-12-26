@@ -2,7 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState, type JSX, type Mouse
 import { useTranslation } from 'react-i18next'
 import type { DiffSource, FileHistoryEntry, GitDiffResponse, GitRef } from '@gitreedesk/shared'
 import { api } from '../api'
-import { useEditor, EMPTY_TREE_SHA, type CommitTab, type DiffTab } from '../contexts/editor'
+import {
+  useEditor,
+  EMPTY_TREE_SHA,
+  type CommitTab,
+  type FileDiffTab
+} from '../contexts/editor'
 import { useTerminal } from '../contexts/terminal'
 import { ensureLanguage, languageIdForPath } from '../editor/languages'
 import {
@@ -75,17 +80,24 @@ function sideFor(mode: ApplyMode): PatchSide {
 }
 
 /** Effective comparison sources; a commit tab compares the commit against its parent. */
-function sourcesOf(tab: DiffTab | CommitTab): { from: DiffSource; to: DiffSource } {
+function sourcesOf(tab: FileDiffTab | CommitTab): { from: DiffSource; to: DiffSource } {
   if (tab.kind === 'commit') {
     return {
       from: { kind: 'rev', rev: tab.parent ?? EMPTY_TREE_SHA },
       to: { kind: 'rev', rev: tab.sha }
     }
   }
-  return { from: tab.from, to: tab.to }
+  return { from: tab.diff.from, to: tab.diff.to }
 }
 
-export function FileDiffView({ tab }: { tab: DiffTab | CommitTab }): JSX.Element {
+export function FileDiffView({
+  tab,
+  headerExtra
+}: {
+  tab: FileDiffTab | CommitTab
+  /** Switcher rendered inside the toolbar by the owning file tab. */
+  headerExtra?: JSX.Element
+}): JSX.Element {
   const { t } = useTranslation()
   const editorCtx = useEditor()
   const terminal = useTerminal()
@@ -117,12 +129,13 @@ export function FileDiffView({ tab }: { tab: DiffTab | CommitTab }): JSX.Element
   const parsedRef = useRef<ParsedPatch>(parsePatch(''))
   const sources = useMemo(() => sourcesOf(tab), [tab])
   const hunkActions = useMemo(
-    () => (tab.kind === 'diff' && tab.readOnly === true ? null : hunkActionsFor(sources.from, sources.to)),
+    () => (tab.kind === 'file' && tab.diff?.readOnly === true ? null : hunkActionsFor(sources.from, sources.to)),
     [sources, tab]
   )
   const gitDir = tab.repo.gitDir
-  const filePath = tab.path
-  const origPath = tab.origPath
+  // File tabs carry an absolute worktree path; git wants the repo-relative one.
+  const filePath = tab.kind === 'file' ? (tab.relPath ?? tab.path) : tab.path
+  const origPath = tab.kind === 'file' ? (tab.origPath ?? null) : tab.origPath
 
   useEffect(() => {
     let live = true
@@ -136,8 +149,8 @@ export function FileDiffView({ tab }: { tab: DiffTab | CommitTab }): JSX.Element
       try {
         const response = await api.invoke('git:diff', {
           gitDir: tab.repo.gitDir,
-          path: tab.path,
-          ...(tab.origPath === null ? {} : { origPath: tab.origPath }),
+          path: filePath,
+          ...(origPath === null ? {} : { origPath }),
           from: sources.from,
           to: sources.to,
           ...(allowLarge ? { allowLarge: true } : {})
@@ -157,7 +170,7 @@ export function FileDiffView({ tab }: { tab: DiffTab | CommitTab }): JSX.Element
 
   // A diff of mutable state goes stale when the repository reports new activity.
   useEffect(() => {
-    if (tab.kind !== 'diff') return
+    if (tab.kind !== 'file' || tab.diff === undefined) return
     return api.on('git:statusChanged', (event) => {
       if (Date.now() < ignoreStaleUntilRef.current) return
       if (!event.updates.some((update) => update.gitDir === tab.repo.gitDir)) return
@@ -186,7 +199,7 @@ export function FileDiffView({ tab }: { tab: DiffTab | CommitTab }): JSX.Element
     readyRef.current = (async () => {
       const monaco = await loadMonaco()
       if (cancelled || containerRef.current === null) return
-      const language = languageIdForPath(tab.path)
+      const language = languageIdForPath(filePath)
       await ensureLanguage(monaco, language)
       if (cancelled || containerRef.current === null) return
       const original = monaco.editor.createModel('', language)
@@ -269,7 +282,7 @@ export function FileDiffView({ tab }: { tab: DiffTab | CommitTab }): JSX.Element
       models?.original.dispose()
       models?.modified.dispose()
     }
-  }, [textReady, tab.path])
+  }, [textReady, filePath])
 
   useEffect(() => {
     if (!textReady) return
@@ -434,7 +447,7 @@ export function FileDiffView({ tab }: { tab: DiffTab | CommitTab }): JSX.Element
       try {
         const result = await api.invoke('git:fileHistory', {
           gitDir: tab.repo.gitDir,
-          path: tab.path,
+          path: filePath,
           limit: HISTORY_PAGE,
           skip,
           follow
@@ -448,7 +461,7 @@ export function FileDiffView({ tab }: { tab: DiffTab | CommitTab }): JSX.Element
         setHistory({ status: 'error', entries: [], hasMore: false, error: errorText(error) })
       }
     },
-    [tab.repo.gitDir, tab.path]
+    [tab.repo.gitDir, filePath]
   )
 
   const toggleHistory = useCallback((): void => {
@@ -481,12 +494,12 @@ export function FileDiffView({ tab }: { tab: DiffTab | CommitTab }): JSX.Element
 
   const openExternal = useCallback((): void => {
     const target = sources.to.kind === 'worktree' || sources.from.kind === 'worktree'
-    const relative = sources.to.kind === 'worktree' ? tab.path : sources.from.kind === 'worktree' ? (tab.origPath ?? tab.path) : null
+    const relative = sources.to.kind === 'worktree' ? filePath : sources.from.kind === 'worktree' ? (origPath ?? filePath) : null
     if (!target || relative === null) return
     void api.invoke('fs:openExternal', { path: `${tab.repo.repoPath}/${relative}` }).catch((error: unknown) => {
       notifyError(errorText(error))
     })
-  }, [sources, tab])
+  }, [sources, tab.repo.repoPath, filePath, origPath])
 
   const reload = useCallback((): void => setReloadKey((current) => current + 1), [])
 
@@ -529,15 +542,16 @@ export function FileDiffView({ tab }: { tab: DiffTab | CommitTab }): JSX.Element
   }, [lineMenu, hunkActions, t, runLine])
 
   const headerPath =
-    response !== null && response.origPath !== null ? `${response.origPath} → ${response.path}` : tab.path
-  const pathSlash = tab.path.lastIndexOf('/')
+    response !== null && response.origPath !== null ? `${response.origPath} → ${response.path}` : filePath
+  const pathSlash = filePath.lastIndexOf('/')
   const terminalDir =
-    pathSlash > 0 ? `${tab.repo.repoPath}/${tab.path.slice(0, pathSlash)}` : tab.repo.repoPath
+    pathSlash > 0 ? `${tab.repo.repoPath}/${filePath.slice(0, pathSlash)}` : tab.repo.repoPath
 
   return (
     <div className="flex min-h-0 flex-1">
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <div className="flex min-h-8 shrink-0 flex-wrap items-center gap-1 border-b border-line px-2 py-1">
+          {headerExtra}
           <span className="min-w-0 max-w-[40%] truncate font-mono text-xs text-ink" title={headerPath}>
             {headerPath}
           </span>
@@ -559,10 +573,10 @@ export function FileDiffView({ tab }: { tab: DiffTab | CommitTab }): JSX.Element
             label={t('diff.ignoreWhitespace')}
             onClick={() => setIgnoreWhitespace((current) => !current)}
           />
-          {tab.kind === 'diff' && (
+          {tab.kind === 'file' && (
             <ToolbarChip active={historyOpen} label={t('diff.history')} onClick={toggleHistory} />
           )}
-          {tab.kind === 'diff' && (
+          {tab.kind === 'file' && (
             <button
               type="button"
               className="rounded border border-line px-1.5 py-0.5 text-xs text-muted hover:bg-ink/5 hover:text-ink"
@@ -668,7 +682,7 @@ export function FileDiffView({ tab }: { tab: DiffTab | CommitTab }): JSX.Element
         )}
       </div>
 
-      {historyOpen && tab.kind === 'diff' && (
+      {historyOpen && tab.kind === 'file' && (
         <div className="flex w-72 min-h-0 shrink-0 flex-col border-l border-line">
           <div className="flex h-8 shrink-0 items-center gap-2 border-b border-line px-2">
             <span className="min-w-0 flex-1 truncate text-xs font-semibold text-ink">

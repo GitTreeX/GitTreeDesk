@@ -80,7 +80,16 @@ function buildConflictDecorations(
   return decorations
 }
 
-export function FileEditor({ tab, active }: { tab: FileTab; active: boolean }): JSX.Element {
+export function FileEditor({
+  tab,
+  active,
+  headerExtra
+}: {
+  tab: FileTab
+  active: boolean
+  /** Switcher rendered inside the header by the owning file tab. */
+  headerExtra?: JSX.Element
+}): JSX.Element {
   const { t } = useTranslation()
   const editorCtx = useEditor()
   const { descriptor } = useWorkspace()
@@ -437,6 +446,7 @@ export function FileEditor({ tab, active }: { tab: FileTab; active: boolean }): 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex h-8 shrink-0 items-center gap-2 border-b border-line px-3">
+        {headerExtra}
         <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted" title={tab.path}>
           {tab.path}
         </span>
