@@ -100,6 +100,8 @@ const en = {
     openWith: 'Open with…',
     reveal: 'Reveal in File Manager',
     revealInExplorer: 'Reveal in Explorer',
+    revealInScm: 'Reveal in Source Control',
+    revealInRepos: 'Reveal in Repositories',
     archiveRepo: 'Archive Repository (Keep Listed, Stop Refreshing)',
     unarchiveRepo: 'Unarchive Repository',
     ignoreRepo: 'Ignore Repository (Skip Scanning)',

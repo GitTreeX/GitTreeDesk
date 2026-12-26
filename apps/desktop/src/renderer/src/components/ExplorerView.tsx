@@ -725,7 +725,16 @@ export function ExplorerView({
       const archived = isRepoArchived(archivedConfig, repo.relPath)
       items.push(
         {
+          label: t('menu.revealInScm'),
+          onSelect: () => tree.requestScmReveal(row.path)
+        },
+        {
+          label: t('menu.revealInRepos'),
+          onSelect: () => tree.requestRepoFocus(repo.path)
+        },
+        {
           label: t('menu.openGraph'),
+          divider: true,
           onSelect: () => {
             repoUi.setActiveKey(repo.gitDir)
             graph.openGraph(repo)

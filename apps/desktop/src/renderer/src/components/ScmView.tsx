@@ -83,6 +83,11 @@ const LETTER_TONE: Record<string, string> = {
   C: 'text-accent'
 }
 
+type ScmMenuState =
+  | { kind: 'row'; x: number; y: number; item: FlatItem }
+  | { kind: 'dir'; x: number; y: number; section: ScmRepoSection; path: string }
+  | { kind: 'repo'; x: number; y: number; section: ScmRepoSection }
+
 interface FlatItem {
   id: string
   section: ScmRepoSection
@@ -174,7 +179,7 @@ export function ScmView(): JSX.Element {
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
   const [cursorId, setCursorId] = useState<string | null>(null)
   const [untrackedLimits, setUntrackedLimits] = useState<ReadonlyMap<string, number>>(new Map())
-  const [menu, setMenu] = useState<{ x: number; y: number; item: FlatItem } | null>(null)
+  const [menu, setMenu] = useState<ScmMenuState | null>(null)
   const [discardRows, setDiscardRows] = useState<FlatItem[] | null>(null)
   const [scrollTarget, setScrollTarget] = useState<string | null>(null)
   const [repoScrollTarget, setRepoScrollTarget] = useState<string | null>(null)
@@ -782,6 +787,17 @@ export function ScmView(): JSX.Element {
       })
   }
 
+  const locateItems = (absolutePath: string, record: RepoRecord): ContextMenuItem[] => [
+    {
+      label: t('menu.revealInExplorer'),
+      onSelect: () => tree.requestExplorerReveal(absolutePath)
+    },
+    {
+      label: t('menu.revealInRepos'),
+      onSelect: () => tree.requestRepoFocus(record.path)
+    }
+  ]
+
   const menuItems = (item: FlatItem): ContextMenuItem[] => {
     const itemPath = absPath(item.section.record, item.row.path)
     const itemKind = item.row.path.endsWith('/') ? ('dir' as const) : ('file' as const)
@@ -795,7 +811,10 @@ export function ScmView(): JSX.Element {
         { label: t('conflict.openTool'), onSelect: () => openMergeTool(item) },
         // Finish and file actions.
         { divider: true, label: t('scm.resolve'), onSelect: () => runStage([item]) },
-        { divider: true, label: t('menu.openTerminal'), onSelect: () => terminal.open(dirOf(item)) },
+        ...locateItems(itemPath, item.section.record).map((entry, index) =>
+          index === 0 ? { ...entry, divider: true } : entry
+        ),
+        { label: t('menu.openTerminal'), onSelect: () => terminal.open(dirOf(item)) },
         {
           label: t('menu.openWith'),
           onSelect: () => externalTools.openWith({ path: itemPath, kind: itemKind })
@@ -854,6 +873,7 @@ export function ScmView(): JSX.Element {
       onSelect: () => operations.openStashCreate(item.section.record, { paths: stashPaths })
     })
     menu.push({ divider: true, label: t('menu.openTerminal'), onSelect: () => terminal.open(dirOf(item)) })
+    menu.push(...locateItems(itemPath, item.section.record))
     menu.push({
       label: t('menu.openWith'),
       onSelect: () => externalTools.openWith({ path: itemPath, kind: itemKind })
@@ -1032,7 +1052,18 @@ export function ScmView(): JSX.Element {
                   else repoRefs.current.set(section.key, element)
                 }}
               className="border-b border-line">
-              <div className="group/repo sticky top-0 z-10 flex h-8 items-center gap-1 border-b border-line bg-canvas pr-1 pl-1">
+              <div
+                className="group/repo sticky top-0 z-10 flex h-8 items-center gap-1 border-b border-line bg-canvas pr-1 pl-1"
+                onContextMenu={(event) => {
+                  event.preventDefault()
+                  setMenu({
+                    kind: 'repo',
+                    x: event.clientX,
+                    y: event.clientY,
+                    section
+                  })
+                }}
+              >
                 <button
                   type="button"
                   tabIndex={-1}
@@ -1294,7 +1325,7 @@ export function ScmView(): JSX.Element {
                         {!groupCollapsed &&
                           nodes.map((node) =>
                             node.kind === 'dir'
-                              ? renderDir(node)
+                              ? renderDir(section, node)
                               : renderRow(section, node.row, node.depth, tree.scmLayout !== 'tree')
                           )}
                         {!groupCollapsed && block.hidden > 0 && (
@@ -1331,7 +1362,16 @@ export function ScmView(): JSX.Element {
         <ContextMenu
           x={menu.x}
           y={menu.y}
-          items={menuItems(menu.item)}
+          items={
+            menu.kind === 'row'
+              ? menuItems(menu.item)
+              : locateItems(
+                  menu.kind === 'dir'
+                    ? absPath(menu.section.record, menu.path)
+                    : menu.section.record.path,
+                  menu.section.record
+                )
+          }
           onClose={() => setMenu(null)}
         />
       )}
@@ -1357,7 +1397,10 @@ export function ScmView(): JSX.Element {
     </div>
   )
 
-  function renderDir(node: Extract<ScmFileNode, { kind: 'dir' }>): JSX.Element {
+  function renderDir(
+    section: ScmRepoSection,
+    node: Extract<ScmFileNode, { kind: 'dir' }>
+  ): JSX.Element {
     return (
       <div
         key={node.key}
@@ -1369,6 +1412,10 @@ export function ScmView(): JSX.Element {
         onMouseDown={(event) => {
           if (event.button !== 0) return
           toggleCollapsed(node.key)
+        }}
+        onContextMenu={(event) => {
+          event.preventDefault()
+          setMenu({ kind: 'dir', x: event.clientX, y: event.clientY, section, path: node.path })
         }}
       >
         <ChevronRightIcon className={`size-3 shrink-0 ${node.collapsed ? '' : 'rotate-90'}`} />
@@ -1413,7 +1460,7 @@ export function ScmView(): JSX.Element {
         onContextMenu={(event) => {
           event.preventDefault()
           if (!selected.has(id)) selectSingle(id)
-          setMenu({ x: event.clientX, y: event.clientY, item })
+          setMenu({ kind: 'row', x: event.clientX, y: event.clientY, item })
         }}
       >
         <span className={`w-3 shrink-0 text-center font-mono text-xs ${tone}`}>{row.letter}</span>

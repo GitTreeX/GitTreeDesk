@@ -115,11 +115,13 @@ function TreeSearchInput({
   )
 }
 
-export type ScmTab = 'changes' | 'ignored'
+import type { ScmTab } from '../contexts/tree'
 
 export function ScmSidebar(): JSX.Element {
   const { descriptor } = useWorkspace()
-  const [tab, setTab] = useState<ScmTab>('changes')
+  const tree = useTreeUi()
+  const tab = tree.scmTab
+  const setTab = tree.setScmTab
 
   if (descriptor === null) return <div className="min-h-0 flex-1 overflow-auto" />
 

@@ -93,9 +93,14 @@ export interface ReposActions {
   selectedRecords: () => readonly RepoRecord[]
 }
 
+/** Active tab of the Source Control panel. */
+export type ScmTab = 'changes' | 'ignored'
+
 interface TreeUiContextValue {
   view: TreeViewKind
   setView: (next: TreeViewKind) => void
+  scmTab: ScmTab
+  setScmTab: (next: ScmTab) => void
   viewOptions: ViewOptions
   setViewOptions: (next: ViewOptions) => void
   filters: RepoFilters
@@ -217,6 +222,7 @@ export function TreeUiProvider({ children }: { children: ReactNode }): JSX.Eleme
   const workspace = useWorkspace()
   const root = workspace.descriptor?.root ?? null
   const [view, setView] = useUiState<TreeViewKind>(VIEW_KEY, 'explorer', sanitizeView)
+  const [scmTab, setScmTab] = useState<ScmTab>('changes')
   const [viewOptions, setViewOptions] = useUiState<ViewOptions>(
     VIEW_OPTIONS_KEY,
     DEFAULT_VIEW_OPTIONS,
@@ -323,9 +329,12 @@ export function TreeUiProvider({ children }: { children: ReactNode }): JSX.Eleme
   const consumeExplorerReveal = useCallback(() => setPendingExplorerReveal(null), [])
 
   const requestScmReveal = useCallback(
-    (path: string) =>
-      setPendingScmReveal((current) => ({ path, ticket: (current?.ticket ?? 0) + 1 })),
-    []
+    (path: string) => {
+      setScmTab('changes')
+      layout.setPanelCollapsed('scm', false)
+      setPendingScmReveal((current) => ({ path, ticket: (current?.ticket ?? 0) + 1 }))
+    },
+    [layout]
   )
 
   const consumeScmReveal = useCallback(() => setPendingScmReveal(null), [])
@@ -334,6 +343,8 @@ export function TreeUiProvider({ children }: { children: ReactNode }): JSX.Eleme
     () => ({
       view,
       setView,
+      scmTab,
+      setScmTab,
       viewOptions,
       setViewOptions,
       filters,
@@ -373,6 +384,8 @@ export function TreeUiProvider({ children }: { children: ReactNode }): JSX.Eleme
     [
       view,
       setView,
+      scmTab,
+      setScmTab,
       viewOptions,
       setViewOptions,
       filters,
