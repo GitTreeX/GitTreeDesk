@@ -5,8 +5,12 @@ import {
   type ScmGroup,
   type ScmGroupVisibility
 } from '../tree/scm-model'
+import { type ScmLayout } from '../tree/scm-tree'
+import { ListIcon, TreeIcon } from './icons'
 
 export function ScmOptionsPopover({
+  layout,
+  onLayoutChange,
   groups,
   counts,
   onGroupsChange,
@@ -19,6 +23,8 @@ export function ScmOptionsPopover({
   onOpenRepos,
   onClose
 }: {
+  layout: ScmLayout
+  onLayoutChange: (next: ScmLayout) => void
   groups: ScmGroupVisibility
   counts: Record<ScmGroup, number>
   onGroupsChange: (next: ScmGroupVisibility) => void
@@ -63,6 +69,35 @@ export function ScmOptionsPopover({
       <p className="px-3 pt-1 pb-0.5 text-xs font-semibold tracking-wide text-muted uppercase">
         {t('scm.optionsGroups')}
       </p>
+      <div
+        role="group"
+        aria-label={t('scm.layoutLabel')}
+        title={t('scm.layoutLabel')}
+        className="flex items-center gap-1 px-3 py-1"
+      >
+        <span className="mr-1 shrink-0 text-xs text-muted">{t('scm.layoutLabel')}</span>
+        {(['list', 'tree'] as const).map((option) => {
+          const active = layout === option
+          const Icon = option === 'list' ? ListIcon : TreeIcon
+          return (
+            <button
+              key={option}
+              type="button"
+              aria-pressed={active}
+              title={t(option === 'list' ? 'scm.layoutList' : 'scm.layoutTree')}
+              className={`flex items-center gap-1 rounded border px-1.5 py-0.5 text-xs ${
+                active
+                  ? 'border-accent/60 bg-accent/15 text-ink'
+                  : 'border-line text-muted hover:bg-ink/5 hover:text-ink'
+              }`}
+              onClick={() => onLayoutChange(option)}
+            >
+              <Icon className="size-3.5" />
+              {t(option === 'list' ? 'scm.layoutList' : 'scm.layoutTree')}
+            </button>
+          )
+        })}
+      </div>
       {SCM_GROUPS.map((group) => (
         <label
           key={group}

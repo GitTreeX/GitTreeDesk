@@ -14,6 +14,7 @@ import type { RepoRecord } from '@gitreedesk/shared'
 import { api } from '../api'
 import type { RepoFilters } from '../tree/repos-model'
 import { DEFAULT_SCM_GROUPS, type ScmGroupVisibility } from '../tree/scm-model'
+import { DEFAULT_SCM_LAYOUT, type ScmLayout } from '../tree/scm-tree'
 import { useUiState } from '../use-ui-state'
 import { useShellLayout } from './layout'
 import { useWorkspace } from './workspace'
@@ -110,7 +111,10 @@ interface TreeUiContextValue {
   /** Restrict the Source Control view to repositories checked in the Repos view. */
   scmOnlySelected: boolean
   setScmOnlySelected: (next: boolean) => void
-  /** Collapsed repository sections and group headers of the Source Control view. */
+  /** File layout inside each change group of the Source Control view. */
+  scmLayout: ScmLayout
+  setScmLayout: (next: ScmLayout) => void
+  /** Collapsed repository sections selectable rows and group headers of the Source Control view. */
   scmCollapsed: readonly string[]
   setScmCollapsed: (keys: readonly string[]) => void
   quickPickOpen: boolean
@@ -148,6 +152,7 @@ const SCM_KEY = 'tree.scmDeselected'
 const SCM_GROUPS_KEY = 'scm.groups'
 const SCM_ONLY_SELECTED_KEY = 'scm.onlySelected'
 const SCM_COLLAPSED_KEY = 'scm.collapsed'
+const SCM_LAYOUT_KEY = 'scm.layout'
 
 function sanitizeView(stored: unknown): TreeViewKind | null {
   return stored === 'explorer' || stored === 'repos' ? stored : null
@@ -196,6 +201,10 @@ function sanitizeBoolean(stored: unknown): boolean | null {
   return typeof stored === 'boolean' ? stored : null
 }
 
+function sanitizeScmLayout(stored: unknown): ScmLayout | null {
+  return stored === 'list' || stored === 'tree' ? stored : null
+}
+
 export function TreeUiProvider({ children }: { children: ReactNode }): JSX.Element {
   const layout = useShellLayout()
   const workspace = useWorkspace()
@@ -217,6 +226,11 @@ export function TreeUiProvider({ children }: { children: ReactNode }): JSX.Eleme
     SCM_ONLY_SELECTED_KEY,
     true,
     sanitizeBoolean
+  )
+  const [scmLayout, setScmLayout] = useUiState<ScmLayout>(
+    SCM_LAYOUT_KEY,
+    DEFAULT_SCM_LAYOUT,
+    sanitizeScmLayout
   )
   const [scmCollapsed, setScmCollapsedState] = useUiState<string[]>(SCM_COLLAPSED_KEY, [], sanitizeKeys)
   const [quickPickOpen, setQuickPickOpen] = useState(false)
@@ -321,6 +335,8 @@ export function TreeUiProvider({ children }: { children: ReactNode }): JSX.Eleme
       setScmGroups,
       scmOnlySelected,
       setScmOnlySelected,
+      scmLayout,
+      setScmLayout,
       scmCollapsed,
       setScmCollapsed,
       quickPickOpen,
@@ -358,6 +374,8 @@ export function TreeUiProvider({ children }: { children: ReactNode }): JSX.Eleme
       setScmGroups,
       scmOnlySelected,
       setScmOnlySelected,
+      scmLayout,
+      setScmLayout,
       scmCollapsed,
       setScmCollapsed,
       quickPickOpen,

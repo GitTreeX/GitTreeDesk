@@ -227,6 +227,25 @@ export function FolderPlusIcon({ className }: IconProps): JSX.Element {
   )
 }
 
+export function ListIcon({ className }: IconProps): JSX.Element {
+  return (
+    <svg {...iconProps(className)} aria-hidden="true">
+      <path d="M8 6h13M8 12h13M8 18h13" />
+      <path d="M3 6h.01M3 12h.01M3 18h.01" />
+    </svg>
+  )
+}
+
+export function TreeIcon({ className }: IconProps): JSX.Element {
+  return (
+    <svg {...iconProps(className)} aria-hidden="true">
+      <path d="M4 4v16" />
+      <path d="M4 8h5l2 2h8" />
+      <path d="M4 14h4l2 2h9" />
+    </svg>
+  )
+}
+
 export function SlidersIcon({ className }: IconProps): JSX.Element {
   return (
     <svg {...iconProps(className)} aria-hidden="true">

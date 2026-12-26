@@ -25,9 +25,11 @@ import {
   ExpandAllIcon,
   FolderIcon,
   IgnoreIcon,
+  ListIcon,
   RepoIcon,
   SearchIcon,
   SlidersIcon,
+  TreeIcon,
   XIcon
 } from './icons'
 
@@ -307,6 +309,21 @@ function ScmHeader({
       {tab === 'changes' && sections.length > 0 && (
         <button
           type="button"
+          title={tree.scmLayout === 'tree' ? t('scm.switchToList') : t('scm.switchToTree')}
+          aria-label={tree.scmLayout === 'tree' ? t('scm.switchToList') : t('scm.switchToTree')}
+          className="rounded p-1 text-muted hover:bg-ink/5 hover:text-ink"
+          onClick={() => tree.setScmLayout(tree.scmLayout === 'tree' ? 'list' : 'tree')}
+        >
+          {tree.scmLayout === 'tree' ? (
+            <ListIcon className="size-4" />
+          ) : (
+            <TreeIcon className="size-4" />
+          )}
+        </button>
+      )}
+      {tab === 'changes' && sections.length > 0 && (
+        <button
+          type="button"
           title={allCollapsed ? t('scm.expandAll') : t('scm.collapseAll')}
           aria-label={allCollapsed ? t('scm.expandAll') : t('scm.collapseAll')}
           className="rounded p-1 text-muted hover:bg-ink/5 hover:text-ink"
@@ -342,6 +359,8 @@ function ScmHeader({
       )}
       {tab === 'changes' && optionsOpen && (
         <ScmOptionsPopover
+          layout={tree.scmLayout}
+          onLayoutChange={tree.setScmLayout}
           groups={tree.scmGroups}
           counts={counts}
           onGroupsChange={tree.setScmGroups}

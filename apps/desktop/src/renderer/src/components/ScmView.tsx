@@ -51,6 +51,7 @@ import {
   ArchiveIcon,
   CheckSquareIcon,
   ChevronRightIcon,
+  FolderIcon,
   GraphIcon,
   IgnoreIcon,
   MinusIcon,
@@ -59,6 +60,11 @@ import {
   UndoIcon,
   XIcon
 } from './icons'
+import {
+  ancestorDirCollapseKeys,
+  buildScmFileNodes,
+  type ScmFileNode
+} from '../tree/scm-tree'
 
 const NO_RECORDS: readonly RepoRecord[] = []
 const NO_ROWS: FlatItem[] = []
@@ -252,18 +258,38 @@ export function ScmView(): JSX.Element {
     }
   }, [])
 
+  const display = useMemo(() => {
+    const collapsedSet = new Set(tree.scmCollapsed)
+    return sections.map((section) => ({
+      section,
+      groups: section.groups.map((block) => ({
+        block,
+        nodes:
+          tree.scmLayout === 'tree'
+            ? buildScmFileNodes(block.rows, {
+                sectionKey: section.key,
+                group: block.group,
+                isCollapsed: (key) => collapsedSet.has(key)
+              })
+            : block.rows.map((row): ScmFileNode => ({ kind: 'row', row, depth: 0 }))
+      }))
+    }))
+  }, [sections, tree.scmLayout, tree.scmCollapsed])
+
   const items = useMemo(() => {
     const list: FlatItem[] = []
     const collapsed = new Set(tree.scmCollapsed)
-    for (const section of sections) {
+    for (const { section, groups } of display) {
       if (collapsed.has(repoCollapseKey(section.key))) continue
-      for (const block of section.groups) {
+      for (const { block, nodes } of groups) {
         if (collapsed.has(groupCollapseKey(section.key, block.group))) continue
-        for (const row of block.rows) list.push({ id: itemId(section, row), section, row })
+        for (const node of nodes) {
+          if (node.kind === 'row') list.push({ id: itemId(section, node.row), section, row: node.row })
+        }
       }
     }
     return list
-  }, [sections, tree.scmCollapsed])
+  }, [display, tree.scmCollapsed])
 
   const itemIndex = useMemo(() => {
     const index = new Map<string, number>()
@@ -540,6 +566,9 @@ export function ScmView(): JSX.Element {
     for (const match of matches) {
       if (collapsedKeys.delete(repoCollapseKey(match.section.key))) expanded = true
       if (collapsedKeys.delete(groupCollapseKey(match.section.key, match.row.group))) expanded = true
+      for (const key of ancestorDirCollapseKeys(match.section.key, match.row.group, match.row.dir)) {
+        if (collapsedKeys.delete(key)) expanded = true
+      }
     }
     if (expanded) tree.setScmCollapsed([...collapsedKeys])
     const ids = matches.map((match) => match.id)
@@ -892,7 +921,7 @@ export function ScmView(): JSX.Element {
             {filtersActive ? t('scm.emptyFiltered') : t('scm.empty')}
           </p>
         )}
-        {sections.map((section) => {
+        {display.map(({ section, groups }) => {
           const repoCollapsed = collapsed.has(repoCollapseKey(section.key))
           const status = statusFor(section.record)
           const branch = branchLabel(section.record, status)
@@ -1048,7 +1077,7 @@ export function ScmView(): JSX.Element {
 
               {!repoCollapsed && (
                 <div className="ml-1.5 border-l-2 border-ink/10">
-                  {section.groups.map((block) => {
+                  {groups.map(({ block, nodes }) => {
                     const groupKey = groupCollapseKey(section.key, block.group)
                     const groupCollapsed = collapsed.has(groupKey)
                     return (
@@ -1087,7 +1116,12 @@ export function ScmView(): JSX.Element {
                             />
                           )}
                         </div>
-                        {!groupCollapsed && block.rows.map((row) => renderRow(section, row))}
+                        {!groupCollapsed &&
+                          nodes.map((node) =>
+                            node.kind === 'dir'
+                              ? renderDir(node)
+                              : renderRow(section, node.row, node.depth, tree.scmLayout !== 'tree')
+                          )}
                         {!groupCollapsed && block.hidden > 0 && (
                           <button
                             type="button"
@@ -1148,7 +1182,38 @@ export function ScmView(): JSX.Element {
     </div>
   )
 
-  function renderRow(section: ScmRepoSection, row: ScmRow): JSX.Element {
+  function renderDir(node: Extract<ScmFileNode, { kind: 'dir' }>): JSX.Element {
+    return (
+      <div
+        key={node.key}
+        role="treeitem"
+        aria-expanded={!node.collapsed}
+        title={t('scm.toggleDir')}
+        className="flex cursor-default items-center gap-1.5 pr-1 text-sm text-muted select-none hover:bg-ink/5"
+        style={{ height: rowHeight, paddingLeft: 12 + node.depth * 14 }}
+        onMouseDown={(event) => {
+          if (event.button !== 0) return
+          toggleCollapsed(node.key)
+        }}
+      >
+        <ChevronRightIcon className={`size-3 shrink-0 ${node.collapsed ? '' : 'rotate-90'}`} />
+        <FolderIcon className="size-3.5 shrink-0" />
+        <span className="min-w-0 truncate text-ink">
+          {needle !== '' ? <HighlightText text={node.name} query={needle} /> : node.name}
+        </span>
+        <span className="shrink-0 rounded-full bg-ink/10 px-1.5 text-[11px] leading-4 text-muted tabular-nums">
+          {node.count}
+        </span>
+      </div>
+    )
+  }
+
+  function renderRow(
+    section: ScmRepoSection,
+    row: ScmRow,
+    depth = 0,
+    showDir = true
+  ): JSX.Element {
     const id = itemId(section, row)
     const isCursor = id === cursorId
     const isSelected = selected.has(id)
@@ -1164,10 +1229,10 @@ export function ScmView(): JSX.Element {
         role="treeitem"
         aria-selected={isSelected}
         title={`${row.dir}${row.dir === '' ? '' : '/'}${row.name}`}
-        className={`group/row flex cursor-default items-center gap-1.5 pr-1 pl-3 text-sm select-none ${
+        className={`group/row flex cursor-default items-center gap-1.5 pr-1 text-sm select-none ${
           isCursor ? 'bg-accent/10' : isSelected ? 'bg-ink/5' : 'hover:bg-ink/5'
         }`}
-        style={{ height: rowHeight }}
+        style={{ height: rowHeight, paddingLeft: 12 + depth * 14 }}
         onMouseDown={(event) => onRowMouseDown(event, item)}
         onDoubleClick={() => openDiff(item, false)}
         onContextMenu={(event) => {
@@ -1180,7 +1245,7 @@ export function ScmView(): JSX.Element {
         <span className="max-w-[45%] min-w-0 shrink-0 truncate text-ink">
           {needle !== '' ? <HighlightText text={row.name} query={needle} /> : row.name}
         </span>
-        {row.dir !== '' && (
+        {showDir && row.dir !== '' && (
           <span className="min-w-0 truncate font-mono text-xs text-muted">{row.dir}</span>
         )}
         <span className="min-w-0 flex-1" />
