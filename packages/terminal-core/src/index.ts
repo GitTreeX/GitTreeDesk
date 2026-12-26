@@ -1,4 +1,6 @@
 export * from './detect'
 export * from './config'
+export * from './osc7'
 export * from './quick'
 export * from './session-env'
+export * from './shell-integration'

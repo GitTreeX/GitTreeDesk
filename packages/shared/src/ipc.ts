@@ -1314,6 +1314,12 @@ export interface TerminalExitedEvent {
   code: number | null
 }
 
+/** The shell's working directory changed after the session started. */
+export interface TerminalCwdEvent {
+  id: string
+  cwd: string
+}
+
 /** Commands the main process asks the renderer to run (application menu, future accelerators). */
 export const HOST_COMMANDS = [
   'workspace.openFolder',
@@ -1494,6 +1500,7 @@ export interface EventMap {
   'commitmsg:done': CommitMessageDoneEvent
   'terminal:frame': TerminalFrameEvent
   'terminal:exited': TerminalExitedEvent
+  'terminal:cwd': TerminalCwdEvent
   'app:command': AppCommandEvent
   'update:changed': UpdateSnapshot
 }
@@ -1663,6 +1670,7 @@ export const EVENT_CHANNELS = [
   'commitmsg:done',
   'terminal:frame',
   'terminal:exited',
+  'terminal:cwd',
   'app:command',
   'update:changed'
 ] as const satisfies readonly EventChannel[]

@@ -110,6 +110,7 @@ export function createEventBroadcaster(): EventBroadcaster {
     },
     handleTerminal(event) {
       if (event.type === 'frame') broadcast('terminal:frame', { id: event.id, frame: event.frame })
+      else if (event.type === 'cwd') broadcast('terminal:cwd', { id: event.id, cwd: event.cwd })
       else broadcast('terminal:exited', { id: event.id, code: event.code })
     },
     handleUpdate(snapshot) {

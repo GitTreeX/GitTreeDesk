@@ -110,6 +110,14 @@ export function TerminalProvider({ children }: { children: ReactNode }): JSX.Ele
   }, [])
 
   useEffect(() => {
+    return api.on('terminal:cwd', ({ id, cwd }) => {
+      setSessions((current) =>
+        current.map((session) => (session.id === id && session.cwd !== cwd ? { ...session, cwd } : session))
+      )
+    })
+  }, [])
+
+  useEffect(() => {
     return api.on('terminal:exited', ({ id, code }) => {
       setSessions((current) =>
         current.map((session) =>

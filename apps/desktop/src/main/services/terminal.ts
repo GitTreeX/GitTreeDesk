@@ -25,8 +25,10 @@ import {
   detectShellProfiles,
   findExecutable,
   normalizePath,
+  Osc7Tracker,
   planQuickCommand,
   resolveTerminal,
+  withShellIntegrationArgs,
   type CwdContext,
   type DetectShellOptions
 } from '@gitreedesk/terminal-core'
@@ -75,6 +77,7 @@ export interface TerminalWorkspace {
 export type TerminalServiceEvent =
   | { type: 'frame'; id: string; frame: TerminalHostFrame }
   | { type: 'exited'; id: string; code: number | null }
+  | { type: 'cwd'; id: string; cwd: string }
 
 /** A detected external CLI tool started in the embedded terminal. */
 export interface TerminalRunToolInput {
@@ -103,6 +106,7 @@ export interface TerminalServiceOptions {
 interface SessionEntry {
   info: TerminalSessionInfo
   port: TerminalPort | null
+  tracker: Osc7Tracker
 }
 
 interface PendingCreate {
@@ -201,9 +205,11 @@ export class TerminalService {
       throw new ServiceError('unknown-profile', `No terminal profile: ${request.profileId}`)
     }
     const context = this.#cwdContext(resolution.dir)
+    const args =
+      profile.origin === 'detected' ? withShellIntegrationArgs(profile.shell, profile.args) : profile.args
     const session = await this.#startSession({
       shell: profile.shell,
-      args: profile.args,
+      args,
       env: profile.env,
       cwd: applyCwdTemplate(profile.cwd, context),
       cols: request.cols,
@@ -412,7 +418,7 @@ export class TerminalService {
       running: true,
       exitCode: null
     }
-    this.#sessions.set(id, { info, port: null })
+    this.#sessions.set(id, { info, port: null, tracker: new Osc7Tracker() })
     return info
   }
 
@@ -485,6 +491,14 @@ export class TerminalService {
   #onPortFrame(id: string, message: unknown): void {
     const frame = message as TerminalHostFrame
     if (frame.t !== 'data') return
+    const entry = this.#sessions.get(id)
+    if (entry !== undefined) {
+      const cwd = entry.tracker.feed(new TextDecoder().decode(frame.data))
+      if (cwd !== null && cwd !== entry.info.cwd) {
+        entry.info = { ...entry.info, cwd }
+        this.#emit({ type: 'cwd', id, cwd })
+      }
+    }
     this.#emit({ type: 'frame', id, frame })
   }
 
