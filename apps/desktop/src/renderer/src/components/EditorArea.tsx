@@ -10,6 +10,7 @@ import {
   type FileTab,
   type FileViewMode
 } from '../contexts/editor'
+import { useExternalTools } from '../contexts/external-tools'
 import { useSettings } from '../contexts/settings'
 import { useTreeUi } from '../contexts/tree'
 import { loadMonaco } from '../editor/monaco'
@@ -190,6 +191,7 @@ function TabStrip({
 }): JSX.Element {
   const { t } = useTranslation()
   const editor = useEditor()
+  const externalTools = useExternalTools()
   const tree = useTreeUi()
   const [menu, setMenu] = useState<{ x: number; y: number; tab: EditorTab } | null>(null)
   const [renaming, setRenaming] = useState<FileTab | null>(null)
@@ -274,6 +276,14 @@ function TabStrip({
       fileItems.push(
         { label: t('menu.copyPath'), onSelect: () => copyPath(path) },
         {
+          label: t('menu.openWith'),
+          onSelect: () =>
+            externalTools.openWith({
+              path,
+              kind: tab.kind === 'graph' ? 'dir' : 'file'
+            })
+        },
+        {
           label: t('menu.reveal'),
           onSelect: () => {
             void api.invoke('fs:reveal', { path }).catch((error: unknown) => {
@@ -288,7 +298,7 @@ function TabStrip({
       )
       return [...items, ...fileItems]
     },
-    [absolutePath, copyPath, editor, t, tree, vertical, onToggleLayout]
+    [absolutePath, copyPath, editor, externalTools, t, tree, vertical, onToggleLayout]
   )
 
   const toggleLabel = t(vertical ? 'tabs.switchToHorizontal' : 'tabs.switchToVertical')

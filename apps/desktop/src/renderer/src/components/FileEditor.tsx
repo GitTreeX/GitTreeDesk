@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import type { FsReadFileResponse } from '@gitreedesk/shared'
 import { api } from '../api'
 import { useEditor, type FileTab, type FileTabActions } from '../contexts/editor'
+import { useExternalTools } from '../contexts/external-tools'
 import { useWorkspace } from '../contexts/workspace'
 import {
   applyConflictChoice,
@@ -92,6 +93,7 @@ export function FileEditor({
 }): JSX.Element {
   const { t } = useTranslation()
   const editorCtx = useEditor()
+  const externalTools = useExternalTools()
   const { descriptor } = useWorkspace()
   const settings = editorCtx.settings
 
@@ -455,6 +457,20 @@ export function FileEditor({
             {t('editor.readOnlyBadge')}
           </span>
         )}
+        <button
+          type="button"
+          className="shrink-0 rounded border border-line px-2 py-0.5 text-xs text-ink hover:bg-ink/5"
+          onClick={() => {
+            const line = editorRef.current?.getPosition()?.lineNumber
+            externalTools.openWith({
+              path: tab.path,
+              kind: 'file',
+              ...(line === undefined ? {} : { line })
+            })
+          }}
+        >
+          {t('menu.openWith')}
+        </button>
         <button
           type="button"
           className="shrink-0 rounded border border-line px-2 py-0.5 text-xs text-ink hover:bg-ink/5"

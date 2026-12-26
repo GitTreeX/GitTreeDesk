@@ -160,6 +160,45 @@ export interface EditorOpenRequest {
   line?: number
 }
 
+/** How an external tool launches: the OS shell action, the default handler, a GUI app or a CLI agent. */
+export type ExternalToolKind = 'fileManager' | 'defaultApp' | 'gui' | 'cli'
+
+export type ExternalToolTarget = 'file' | 'dir'
+
+/** How a GUI tool accepts a line number alongside a path. */
+export type ExternalToolLineStyle = 'goto' | 'lineFlag'
+
+/** One locally detected application that can open a file or directory. */
+export interface ExternalToolInfo {
+  /** Stable id from the built-in catalog (e.g. `vscode`, `idea`, `codex`). */
+  id: string
+  name: string
+  kind: ExternalToolKind
+  /** Resolved executable path; empty for the built-in file manager and default app. */
+  executable: string
+  /** Fixed leading argv passed before the target path (e.g. macOS `open -na <app> --args`). */
+  args: string[]
+  /** Which kinds of paths the tool accepts. */
+  targets: ExternalToolTarget[]
+  lineStyle: ExternalToolLineStyle | null
+}
+
+export interface ExternalToolsListResponse {
+  tools: ExternalToolInfo[]
+}
+
+export interface ExternalToolOpenRequest {
+  toolId: string
+  path: string
+  line?: number
+}
+
+export interface ExternalToolOpenResponse {
+  ok: boolean
+  /** Terminal session started when the tool is a CLI agent. */
+  session?: TerminalSessionInfo
+}
+
 export interface FsReadFileRequest {
   path: string
   /** Reads past the size cap after the user explicitly asked to open the file anyway. */
@@ -1393,6 +1432,8 @@ export interface InvokeMap {
   'fs:watch': { request: FsWatchRequest; response: null }
   'fs:unwatch': { request: FsWatchRequest; response: null }
   'editor:openInCode': { request: EditorOpenRequest; response: { ok: boolean } }
+  'tools:list': { request: undefined; response: ExternalToolsListResponse }
+  'tools:open': { request: ExternalToolOpenRequest; response: ExternalToolOpenResponse }
   'app:copyText': { request: CopyTextRequest; response: null }
   'settings:get': { request: SettingsGetRequest; response: { value: unknown } }
   'settings:getAll': { request: SettingsGetAllRequest; response: { value: unknown } }
@@ -1558,6 +1599,8 @@ export const INVOKE_CHANNELS = [
   'fs:watch',
   'fs:unwatch',
   'editor:openInCode',
+  'tools:list',
+  'tools:open',
   'app:copyText',
   'settings:get',
   'settings:getAll',

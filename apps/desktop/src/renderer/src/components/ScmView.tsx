@@ -14,6 +14,7 @@ import { isRepoArchived } from '@gitreedesk/shared'
 import { api } from '../api'
 import { isEditableTarget } from '../commands/keybinding'
 import { repoInfoOf, scmDiffSpec, useEditor } from '../contexts/editor'
+import { useExternalTools } from '../contexts/external-tools'
 import { useGraph } from '../contexts/graph'
 import { useOperations } from '../contexts/operations-context'
 import { useReposUi } from '../contexts/repos'
@@ -140,6 +141,7 @@ export function ScmView(): JSX.Element {
   const { descriptor, statuses, setIgnoredChanges } = useWorkspace()
   const tree = useTreeUi()
   const editor = useEditor()
+  const externalTools = useExternalTools()
   const repoUi = useReposUi()
   const operations = useOperations()
   const graph = useGraph()
@@ -670,6 +672,8 @@ export function ScmView(): JSX.Element {
   }
 
   const menuItems = (item: FlatItem): ContextMenuItem[] => {
+    const itemPath = absPath(item.section.record, item.row.path)
+    const itemKind = item.row.path.endsWith('/') ? ('dir' as const) : ('file' as const)
     if (item.row.group === 'conflicts') {
       return [
         // Resolution.
@@ -681,6 +685,10 @@ export function ScmView(): JSX.Element {
         // Finish and file actions.
         { divider: true, label: t('scm.resolve'), onSelect: () => runStage([item]) },
         { divider: true, label: t('menu.openTerminal'), onSelect: () => terminal.open(dirOf(item)) },
+        {
+          label: t('menu.openWith'),
+          onSelect: () => externalTools.openWith({ path: itemPath, kind: itemKind })
+        },
         { label: t('menu.copyPath'), onSelect: () => copyPathOf(item) }
       ]
     }
@@ -735,6 +743,10 @@ export function ScmView(): JSX.Element {
       onSelect: () => operations.openStashCreate(item.section.record, { paths: stashPaths })
     })
     menu.push({ divider: true, label: t('menu.openTerminal'), onSelect: () => terminal.open(dirOf(item)) })
+    menu.push({
+      label: t('menu.openWith'),
+      onSelect: () => externalTools.openWith({ path: itemPath, kind: itemKind })
+    })
     menu.push({ label: t('menu.copyPath'), onSelect: () => copyPathOf(item) })
     return menu
   }

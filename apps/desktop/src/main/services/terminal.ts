@@ -3,6 +3,7 @@ import { access } from 'node:fs/promises'
 import { constants } from 'node:fs'
 import { isAbsolute } from 'node:path'
 import type {
+  TerminalQuickCommandInfo,
   TerminalQuickRunRequest,
   TerminalProfileInfo,
   TerminalResolutionInfo,
@@ -73,6 +74,18 @@ export interface TerminalWorkspace {
 export type TerminalServiceEvent =
   | { type: 'frame'; id: string; frame: TerminalHostFrame }
   | { type: 'exited'; id: string; code: number | null }
+
+/** A detected external CLI tool started in the embedded terminal. */
+export interface TerminalRunToolInput {
+  dir: string
+  /** Display name shown on the session. */
+  name: string
+  /** Resolved executable path (or bare command). */
+  command: string
+  args?: readonly string[]
+  cols: number
+  rows: number
+}
 
 export interface TerminalServiceOptions {
   workspace: TerminalWorkspace
@@ -230,6 +243,49 @@ export class TerminalService {
       icon: null,
       color: null,
       quickName: command.name
+    })
+    return { session }
+  }
+
+  /** Runs a detected external CLI tool (e.g. Codex) as an embedded terminal session. */
+  async runTool(input: TerminalRunToolInput): Promise<TerminalSessionCreateResponse> {
+    this.#assertLive()
+    const dir = await this.#workspace.resolveInside(input.dir)
+    const resolution: TerminalResolutionInfo = {
+      dir: normalizePath(dir),
+      defaultProfile: await this.#defaultProfileSetting(),
+      profiles: await this.#detectedProfiles(),
+      quickCommands: []
+    }
+    const context = this.#cwdContext(resolution.dir)
+    const shellProfile = this.#defaultShellProfile(resolution)
+    const command: TerminalQuickCommandInfo = {
+      name: input.name,
+      command: input.command,
+      args: [...(input.args ?? [])],
+      cwd: null,
+      shellCommand: false
+    }
+    const plan = await planQuickCommand({
+      command,
+      profile: { shell: shellProfile.shell, args: shellProfile.args },
+      context,
+      platform: this.#platform,
+      resolveExecutable: async (name) => name
+    })
+    const session = await this.#startSession({
+      shell: plan.file,
+      args: plan.args,
+      env: {},
+      cwd: plan.cwd,
+      cols: input.cols,
+      rows: input.rows,
+      context,
+      profileId: `tool:${input.name}`,
+      profileName: input.name,
+      icon: null,
+      color: null,
+      quickName: input.name
     })
     return { session }
   }

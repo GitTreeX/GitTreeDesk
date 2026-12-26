@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next'
 import type { RepoRecord } from '@gitreedesk/shared'
 import { api } from './api'
 import { useGraph } from './contexts/graph'
+import { useExternalTools } from './contexts/external-tools'
 import { useOperations } from './contexts/operations-context'
 import { useReposUi } from './contexts/repos'
 import { useSubmodules } from './contexts/submodules'
@@ -35,6 +36,7 @@ export function useRepoMenu(): (
   const repoUi = useReposUi()
   const operations = useOperations()
   const graph = useGraph()
+  const externalTools = useExternalTools()
   const tree = useTreeUi()
   const terminal = useTerminal()
   const { submodulesFor } = useSubmodules()
@@ -292,6 +294,11 @@ export function useRepoMenu(): (
       },
       { label: t('menu.reveal'), onSelect: () => reveal(record.path) },
       { label: t('menu.openInEditor'), onSelect: () => openInEditor(record.path) },
+      {
+        label: t('menu.openWith'),
+        disabled: record.kind === 'bare' || prunable,
+        onSelect: () => externalTools.openWith({ path: record.path, kind: 'dir' })
+      },
       {
         label: t('menu.openTerminal'),
         disabled: prunable,

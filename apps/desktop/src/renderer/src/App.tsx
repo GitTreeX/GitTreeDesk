@@ -16,8 +16,10 @@ import { TrustDialog } from './components/TrustDialog'
 import { UpdateDialog } from './components/UpdateDialog'
 import { UpdateNotice } from './components/UpdateNotice'
 import { WelcomeView } from './components/WelcomeView'
+import { ExternalToolPicker } from './components/ExternalToolPicker'
 import { CommandsProvider, useCommands } from './contexts/commands'
 import { EditorProvider, useEditor } from './contexts/editor'
+import { ExternalToolsProvider } from './contexts/external-tools'
 import { GraphProvider, useGraph } from './contexts/graph'
 import { OperationsProvider } from './contexts/operations'
 import { useOperations } from './contexts/operations-context'
@@ -52,13 +54,15 @@ export function App({ initialSettings }: { initialSettings: InitialSettings }): 
                 <GraphProvider>
                   <ReposUiProvider>
                     <TerminalProvider>
-                      <SubmodulesProvider>
-                        <OperationsProvider>
-                          <UpdateProvider>
-                            <AppRoot />
-                          </UpdateProvider>
-                        </OperationsProvider>
-                      </SubmodulesProvider>
+                      <ExternalToolsProvider>
+                        <SubmodulesProvider>
+                          <OperationsProvider>
+                            <UpdateProvider>
+                              <AppRoot />
+                            </UpdateProvider>
+                          </OperationsProvider>
+                        </SubmodulesProvider>
+                      </ExternalToolsProvider>
                     </TerminalProvider>
                   </ReposUiProvider>
                 </GraphProvider>
@@ -368,6 +372,7 @@ function AppRoot(): JSX.Element {
       )}
       {tree.quickPickOpen && <QuickPick />}
       {editor.quickOpen && <QuickOpen />}
+      <ExternalToolPicker />
       <ToastHost />
       {import.meta.env.DEV && perfOpen && <PerfOverlay />}
       {aboutOpen && <AboutDialog onClose={() => setAboutOpen(false)} />}

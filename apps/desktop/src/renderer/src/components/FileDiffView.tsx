@@ -8,6 +8,7 @@ import {
   type CommitTab,
   type FileDiffTab
 } from '../contexts/editor'
+import { useExternalTools } from '../contexts/external-tools'
 import { useTerminal } from '../contexts/terminal'
 import { ensureLanguage, languageIdForPath } from '../editor/languages'
 import {
@@ -100,6 +101,7 @@ export function FileDiffView({
 }): JSX.Element {
   const { t } = useTranslation()
   const editorCtx = useEditor()
+  const externalTools = useExternalTools()
   const terminal = useTerminal()
   const settings = editorCtx.settings
 
@@ -583,6 +585,20 @@ export function FileDiffView({
               onClick={(event) => void openCompareMenu(event)}
             >
               {t('diff.compareWith')}
+            </button>
+          )}
+          {tab.kind === 'file' && (
+            <button
+              type="button"
+              className="rounded border border-line px-1.5 py-0.5 text-xs text-muted hover:bg-ink/5 hover:text-ink"
+              onClick={() =>
+                externalTools.openWith({
+                  path: `${tab.repo.repoPath}/${filePath}`,
+                  kind: 'file'
+                })
+              }
+            >
+              {t('menu.openWith')}
             </button>
           )}
           {response !== null && response.patch !== '' && (

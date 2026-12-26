@@ -85,6 +85,7 @@ const en = {
     newFile: 'New File',
     newFolder: 'New Folder',
     openInEditor: 'Open in VS Code',
+    openWith: 'Open with…',
     reveal: 'Reveal in File Manager',
     revealInExplorer: 'Reveal in Explorer',
     archiveRepo: 'Archive Repository (Keep Listed, Stop Refreshing)',
@@ -188,6 +189,25 @@ const en = {
     closeAll: 'Close All',
     switchToVertical: 'Switch to vertical tabs',
     switchToHorizontal: 'Switch to horizontal tabs'
+  },
+  tools: {
+    pickerTitle: 'Open with',
+    detecting: 'Detecting the apps available on this machine…',
+    runsInTerminal: 'Runs in terminal',
+    none: 'No app matched this file or folder.',
+    hint: 'Only apps installed on this machine are listed. CLI agents start in the built-in terminal.',
+    launchFailed: 'The selected app could not be started.',
+    groups: {
+      editors: 'Editors & IDEs',
+      agents: 'CLI agents',
+      system: 'System'
+    },
+    builtin: {
+      explorer: 'File Explorer',
+      finder: 'Finder',
+      fileManager: 'File Manager',
+      defaultApp: 'System default app'
+    }
   },
   editor: {
     viewSwitcher: 'Switch between the file and its changes',

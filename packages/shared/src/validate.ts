@@ -417,6 +417,12 @@ export const invokeSchemas = {
     path: pathString,
     line: z.number().int().positive().max(10_000_000).optional()
   }),
+  'tools:list': z.undefined(),
+  'tools:open': z.object({
+    toolId: z.string().min(1).max(100),
+    path: pathString,
+    line: z.number().int().positive().max(10_000_000).optional()
+  }),
   'app:copyText': z.object({ text: z.string().max(1_000_000) }),
   'settings:get': z.object({ scope, keyPath }),
   'settings:getAll': z.object({ scope }),

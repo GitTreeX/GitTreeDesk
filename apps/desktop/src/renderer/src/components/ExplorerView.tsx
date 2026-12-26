@@ -23,6 +23,7 @@ import {
 import { api } from '../api'
 import { isEditableTarget } from '../commands/keybinding'
 import { repoInfoOf, useEditor, baseName } from '../contexts/editor'
+import { useExternalTools } from '../contexts/external-tools'
 import { useGraph } from '../contexts/graph'
 import { useReposUi } from '../contexts/repos'
 import { useSettings } from '../contexts/settings'
@@ -123,6 +124,7 @@ export function ExplorerView({
   )
   const tree = useTreeUi()
   const editor = useEditor()
+  const externalTools = useExternalTools()
   const terminal = useTerminal()
   const settings = useSettings()
   const graph = useGraph()
@@ -764,6 +766,14 @@ export function ExplorerView({
       },
       { label: t('menu.reveal'), divider: true, onSelect: () => reveal(row.path) },
       { label: t('menu.openInEditor'), onSelect: () => openInEditor(row.path) },
+      {
+        label: t('menu.openWith'),
+        onSelect: () =>
+          externalTools.openWith({
+            path: row.path,
+            kind: row.kind === 'dir' ? 'dir' : 'file'
+          })
+      },
       { label: t('menu.openTerminal'), onSelect: () => terminal.open(target) },
       ...(row.kind === 'dir'
         ? repo === null

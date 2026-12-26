@@ -87,6 +87,7 @@ export const zhHansResource: TranslationResource = {
     newFile: '新建文件',
     newFolder: '新建文件夹',
     openInEditor: '在 VS Code 中打开',
+    openWith: '打开方式…',
     reveal: '在文件管理器中显示',
     revealInExplorer: '在资源管理器中显示',
     archiveRepo: '归档仓库（保留但不刷新）',
@@ -189,6 +190,25 @@ export const zhHansResource: TranslationResource = {
     closeAll: '关闭全部标签页',
     switchToVertical: '切换为垂直标签页',
     switchToHorizontal: '切换为水平标签页'
+  },
+  tools: {
+    pickerTitle: '打开方式',
+    detecting: '正在检测本机可用的应用…',
+    runsInTerminal: '在终端中运行',
+    none: '没有适合打开该文件或目录的应用。',
+    hint: '只列出本机已安装的应用；命令行代理会在内置终端中启动。',
+    launchFailed: '无法启动所选应用',
+    groups: {
+      editors: '编辑器与 IDE',
+      agents: '命令行代理',
+      system: '系统'
+    },
+    builtin: {
+      explorer: '文件资源管理器',
+      finder: 'Finder',
+      fileManager: '文件管理器',
+      defaultApp: '系统默认应用'
+    }
   },
   editor: {
     viewSwitcher: '在文件与改动之间切换',

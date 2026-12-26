@@ -21,6 +21,7 @@ export type ServiceErrorCode =
   | 'unresolved-conflicts'
   | 'not-conflicted'
   | 'merge-tool-missing'
+  | 'tool-missing'
   | 'nothing-staged'
   | 'llm-not-configured'
   | 'unknown-profile'

@@ -41,6 +41,8 @@ interface TerminalContextValue {
   resolution: TerminalResolution | null
   /** Starts a session at `dir`; without a profile the resolved default is used. */
   open: (dir: string, options?: { profileId?: string }) => void
+  /** Adds a session the main process already started (e.g. an external CLI tool). */
+  adopt: (session: TerminalSessionInfo) => void
   quickRun: (dir: string, name: string) => void
   activate: (id: string) => void
   /** Forgets a session in the main process, killing a running shell first. */
@@ -197,6 +199,17 @@ export function TerminalProvider({ children }: { children: ReactNode }): JSX.Ele
     [addSession, t]
   )
 
+  const adopt = useCallback(
+    (session: TerminalSessionInfo) => {
+      setSessions((current) =>
+        current.some((entry) => entry.id === session.id) ? current : [...current, session]
+      )
+      setActiveId(session.id)
+      setVisibleState(true)
+    },
+    [setVisibleState]
+  )
+
   const quickRun = useCallback(
     (dir: string, name: string) => {
       void (async () => {
@@ -254,6 +267,7 @@ export function TerminalProvider({ children }: { children: ReactNode }): JSX.Ele
       targetDir,
       resolution,
       open,
+      adopt,
       quickRun,
       activate,
       closeSession,
@@ -270,6 +284,7 @@ export function TerminalProvider({ children }: { children: ReactNode }): JSX.Ele
       targetDir,
       resolution,
       open,
+      adopt,
       quickRun,
       activate,
       closeSession,

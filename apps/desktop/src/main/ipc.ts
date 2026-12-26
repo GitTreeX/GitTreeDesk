@@ -1,4 +1,4 @@
-import { mkdir } from 'node:fs/promises'
+import { mkdir, stat } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { BrowserWindow, clipboard, dialog, ipcMain, shell } from 'electron'
 import {
@@ -7,6 +7,8 @@ import {
   type AppOpenFolderRequest,
   type EditorOpenRequest,
   type EventChannel,
+  type ExternalToolOpenRequest,
+  type ExternalToolOpenResponse,
   type GitOpenMergeToolRequest,
   type IpcErrorInfo,
   type IpcResult,
@@ -22,6 +24,11 @@ import { launchShell, nativePath, openInEditor } from './editor-launcher'
 import { perfSnapshot, recordOp } from './perf-metrics'
 import type { CommitMessageService, CommitMessageServiceEvent } from './services/commit-message'
 import { ServiceError } from './services/errors'
+import {
+  buildToolArgs,
+  ExternalToolsService,
+  spawnDetached
+} from './services/external-tools'
 import { StatusBatcher } from './services/status-batcher'
 import type { TerminalService, TerminalServiceEvent } from './services/terminal'
 import type { UpdateService } from './update-service'
@@ -129,7 +136,8 @@ export function registerIpcHandlers(
   updateService: UpdateService,
   appPaths: IpcAppPaths
 ): IpcBridge {
-  const handlers = createHandlers(service, commitMessages, terminals, updateService, appPaths)
+  const externalTools = new ExternalToolsService()
+  const handlers = createHandlers(service, commitMessages, terminals, updateService, appPaths, externalTools)
 
   for (const channel of INVOKE_CHANNELS) {
     // Status reads report their own timing through the scheduler; keeping them out of the
@@ -168,7 +176,8 @@ function createHandlers(
   commitMessages: CommitMessageService,
   terminals: TerminalService,
   updateService: UpdateService,
-  appPaths: IpcAppPaths
+  appPaths: IpcAppPaths,
+  tools: ExternalToolsService
 ): InvokeHandlers {
   return {
     'workspace:open': (request) => service.open(request.root),
@@ -284,6 +293,8 @@ function createHandlers(
     'fs:watch': (request) => service.watchDirectory(request.path),
     'fs:unwatch': (request) => service.unwatchDirectory(request.path),
     'editor:openInCode': (request) => openInCodeEntry(service, request),
+    'tools:list': () => ({ tools: tools.list() }),
+    'tools:open': (request) => openExternalToolEntry(service, terminals, tools, request),
     'app:copyText': (request) => {
       clipboard.writeText(request.text)
       return null
@@ -362,6 +373,65 @@ async function openInCodeEntry(
   const { value } = await service.settingsGetEffective(['editor', 'command'])
   const command = typeof value === 'string' && value.trim().length > 0 ? value.trim() : 'code'
   return openInEditor(entry, request.line, command)
+}
+
+async function openExternalToolEntry(
+  service: WorkspaceService,
+  terminals: TerminalService,
+  tools: ExternalToolsService,
+  request: ExternalToolOpenRequest
+): Promise<ExternalToolOpenResponse> {
+  const entry = await service.resolveEntry(request.path)
+  const tool = tools.find(request.toolId)
+  if (tool === undefined) {
+    throw new ServiceError('tool-missing', `Unknown external tool: ${request.toolId}`)
+  }
+  const target = nativePath(entry)
+  const directory = await isDirectory(target)
+
+  if (tool.kind === 'fileManager') {
+    if (directory) {
+      const error = await shell.openPath(target)
+      if (error.length > 0) throw new ServiceError('fs-failed', `Could not open the folder: ${error}`)
+    } else {
+      shell.showItemInFolder(target)
+    }
+    return { ok: true }
+  }
+
+  if (tool.kind === 'defaultApp') {
+    const error = await shell.openPath(target)
+    if (error.length > 0) throw new ServiceError('fs-failed', `Could not open the file: ${error}`)
+    return { ok: true }
+  }
+
+  if (tool.kind === 'cli') {
+    // CLI agents live in the embedded terminal, started in the file's folder or the directory itself.
+    const { session } = await terminals.runTool({
+      dir: directory ? entry : dirname(entry),
+      name: tool.name,
+      command: tool.executable,
+      args: tool.args,
+      cols: 80,
+      rows: 24
+    })
+    return { ok: true, session }
+  }
+
+  const ok = await spawnDetached(
+    tool.executable,
+    buildToolArgs(tool, target, request.line),
+    directory ? target : dirname(target)
+  )
+  return { ok }
+}
+
+async function isDirectory(path: string): Promise<boolean> {
+  try {
+    return (await stat(path)).isDirectory()
+  } catch {
+    return false
+  }
 }
 
 /** Launches the configured external merge tool on a conflicted file. */
