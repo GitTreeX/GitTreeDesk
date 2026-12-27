@@ -30,6 +30,7 @@ import { TagsDialog } from '../components/TagsDialog'
 import { api } from '../api'
 import {
   errorText,
+  isBranchUnmergedRefusal,
   isOperationBlocked,
   isRejectedPushText,
   isSubmoduleDirtyRefusal,
@@ -107,9 +108,15 @@ interface PushRunOptions {
 }
 
 interface WorktreeAsk {
-  /** `confirm` removes a clean worktree; `dirty` asks to force-remove one with changes. */
-  phase: 'confirm' | 'dirty'
+  /** `confirm` starts the action; `dirty` forces a dirty worktree; `unmerged` forces its branch deletion. */
+  phase: 'confirm' | 'dirty' | 'unmerged'
   record: RepoRecord
+  /** Also delete the local branch checked out by the worktree. */
+  deleteBranch: boolean
+  /** The worktree removal was already confirmed as forced (needed after an unmerged ask). */
+  force: boolean
+  /** Branch checked out by the worktree when `deleteBranch` is set. */
+  branch: string | null
 }
 
 interface SubmoduleAsk {
@@ -396,19 +403,31 @@ export function OperationsProvider({ children }: { children: ReactNode }): JSX.E
   }, [])
 
   const runWorktreeRemove = useCallback(
-    (record: RepoRecord, force: boolean): void => {
+    (ask: WorktreeAsk, force: boolean, forceBranch: boolean): void => {
+      const { record } = ask
       if (!acquire(record)) return
       void (async () => {
         try {
           const result = await api.invoke('git:worktreeRemove', {
             gitDir: record.gitDir,
             path: record.path,
-            ...(force ? { force: true } : {})
+            ...(force ? { force: true } : {}),
+            ...(ask.deleteBranch ? { deleteBranch: true } : {}),
+            ...(ask.deleteBranch && forceBranch ? { forceBranch: true } : {})
           })
-          notifyUndoable(t, record.gitDir, t('worktree.removed', { name: record.name }), result.undo)
+          notifyUndoable(
+            t,
+            record.gitDir,
+            t(ask.deleteBranch ? 'worktree.removedWithBranch' : 'worktree.removed', {
+              name: record.name
+            }),
+            result.undo
+          )
         } catch (failure) {
           if (!force && isWorktreeDirtyRefusal(failure)) {
-            setWorktreeAsk({ phase: 'dirty', record })
+            setWorktreeAsk({ ...ask, phase: 'dirty', force: false })
+          } else if (ask.deleteBranch && isBranchUnmergedRefusal(failure)) {
+            setWorktreeAsk({ ...ask, phase: 'unmerged', force })
           } else {
             notifyServiceError(failure, t)
           }
@@ -421,8 +440,23 @@ export function OperationsProvider({ children }: { children: ReactNode }): JSX.E
   )
 
   const removeWorktree = useCallback(
-    (record: RepoRecord) => setWorktreeAsk({ phase: 'confirm', record }),
+    (record: RepoRecord) =>
+      setWorktreeAsk({ phase: 'confirm', record, deleteBranch: false, force: false, branch: null }),
     []
+  )
+
+  const removeWorktreeAndDeleteBranch = useCallback(
+    (record: RepoRecord) => {
+      const branch = branchOf(record)
+      setWorktreeAsk({
+        phase: 'confirm',
+        record,
+        deleteBranch: true,
+        force: false,
+        branch: branch === 'HEAD' ? null : branch
+      })
+    },
+    [branchOf]
   )
 
   const pruneWorktrees = useCallback(
@@ -965,6 +999,7 @@ export function OperationsProvider({ children }: { children: ReactNode }): JSX.E
       openCreateWorktree,
       moveWorktree,
       removeWorktree,
+      removeWorktreeAndDeleteBranch,
       pruneWorktrees,
       lockWorktree,
       unlockWorktree,
@@ -1008,6 +1043,7 @@ export function OperationsProvider({ children }: { children: ReactNode }): JSX.E
       openCreateWorktree,
       moveWorktree,
       removeWorktree,
+      removeWorktreeAndDeleteBranch,
       pruneWorktrees,
       lockWorktree,
       unlockWorktree,
@@ -1297,28 +1333,79 @@ export function OperationsProvider({ children }: { children: ReactNode }): JSX.E
 
       {worktreeAsk?.phase === 'confirm' && (
         <ConfirmDialog
-          title={t('worktree.removeTitle', { name: worktreeAsk.record.name })}
-          body={t('worktree.removeBody', { path: worktreeAsk.record.path })}
-          confirmLabel={t('worktree.removeAction')}
+          title={
+            worktreeAsk.deleteBranch
+              ? t('worktree.removeBranchTitle', {
+                  name: worktreeAsk.record.name,
+                  branch: worktreeAsk.branch ?? ''
+                })
+              : t('worktree.removeTitle', { name: worktreeAsk.record.name })
+          }
+          body={
+            worktreeAsk.deleteBranch
+              ? t('worktree.removeBranchBody', {
+                  path: worktreeAsk.record.path,
+                  branch: worktreeAsk.branch ?? ''
+                })
+              : t('worktree.removeBody', { path: worktreeAsk.record.path })
+          }
+          confirmLabel={
+            worktreeAsk.deleteBranch
+              ? t('worktree.removeBranchAction')
+              : t('worktree.removeAction')
+          }
           danger
           onConfirm={() => {
             const ask = worktreeAsk
             setWorktreeAsk(null)
-            runWorktreeRemove(ask.record, false)
+            runWorktreeRemove(ask, false, false)
           }}
           onClose={() => setWorktreeAsk(null)}
         />
       )}
       {worktreeAsk?.phase === 'dirty' && (
         <ConfirmDialog
-          title={t('worktree.removeDirtyTitle', { name: worktreeAsk.record.name })}
-          body={t('worktree.removeDirtyBody', { path: worktreeAsk.record.path })}
+          title={
+            worktreeAsk.deleteBranch
+              ? t('worktree.removeBranchDirtyTitle', {
+                  name: worktreeAsk.record.name,
+                  branch: worktreeAsk.branch ?? ''
+                })
+              : t('worktree.removeDirtyTitle', { name: worktreeAsk.record.name })
+          }
+          body={
+            worktreeAsk.deleteBranch
+              ? t('worktree.removeBranchDirtyBody', {
+                  path: worktreeAsk.record.path,
+                  branch: worktreeAsk.branch ?? ''
+                })
+              : t('worktree.removeDirtyBody', { path: worktreeAsk.record.path })
+          }
           confirmLabel={t('worktree.forceAction')}
           danger
           onConfirm={() => {
             const ask = worktreeAsk
             setWorktreeAsk(null)
-            runWorktreeRemove(ask.record, true)
+            runWorktreeRemove(ask, true, false)
+          }}
+          onClose={() => setWorktreeAsk(null)}
+        />
+      )}
+      {worktreeAsk?.phase === 'unmerged' && (
+        <ConfirmDialog
+          title={t('worktree.branchUnmergedTitle', {
+            branch: worktreeAsk.branch ?? ''
+          })}
+          body={t('worktree.branchUnmergedBody', {
+            path: worktreeAsk.record.path,
+            branch: worktreeAsk.branch ?? ''
+          })}
+          confirmLabel={t('worktree.branchUnmergedAction')}
+          danger
+          onConfirm={() => {
+            const ask = worktreeAsk
+            setWorktreeAsk(null)
+            runWorktreeRemove(ask, ask.force, true)
           }}
           onClose={() => setWorktreeAsk(null)}
         />

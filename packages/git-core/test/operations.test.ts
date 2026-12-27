@@ -588,6 +588,31 @@ describe('performUndo', () => {
     },
     30_000
   )
+
+  it(
+    'recreates a worktree together with its deleted branch',
+    async () => {
+      const repo = await initRepo()
+      const tip = await headSha(repo)
+      await git(repo, ['branch', 'feature/gone'])
+      await git(repo, ['branch', '-D', 'feature/gone'])
+      const target = join(await tempDir(), 'restored')
+
+      await performUndo(repo, {
+        descriptor: {
+          kind: 'worktree-remove',
+          name: target,
+          before: tip,
+          target: 'feature/gone'
+        }
+      })
+
+      expect((await git(repo, ['rev-parse', 'refs/heads/feature/gone'])).trim()).toBe(tip)
+      expect((await git(repo, ['worktree', 'list'])).trim()).toContain('restored')
+      expect(await readFile(join(target, 'a.txt'), 'utf8')).toBe('one\n')
+    },
+    30_000
+  )
 })
 
 describe('backup refs', () => {

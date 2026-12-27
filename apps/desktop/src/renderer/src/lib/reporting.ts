@@ -101,6 +101,11 @@ export function isWorktreeDirtyRefusal(error: unknown): boolean {
   return error instanceof GtdIpcError && error.code === 'worktree-dirty'
 }
 
+/** The service refused to delete a branch that is not fully merged. */
+export function isBranchUnmergedRefusal(error: unknown): boolean {
+  return error instanceof GtdIpcError && error.code === 'branch-unmerged'
+}
+
 /** The service refused to deinit a submodule that has changes of its own. */
 export function isSubmoduleDirtyRefusal(error: unknown): boolean {
   return error instanceof GtdIpcError && error.code === 'submodule-dirty'

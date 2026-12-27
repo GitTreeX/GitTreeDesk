@@ -68,6 +68,11 @@ export interface OperationsValue {
   moveWorktree: (record: RepoRecord) => void
   /** Confirms, then removes the worktree row `record`; a dirty worktree asks for force. */
   removeWorktree: (record: RepoRecord) => void
+  /**
+   * Confirms, then removes the worktree row `record` and deletes the local branch
+   * it has checked out; dirty worktrees and unmerged branches ask for force.
+   */
+  removeWorktreeAndDeleteBranch: (record: RepoRecord) => void
   /** Runs `git worktree prune` for the repository `record` belongs to. */
   pruneWorktrees: (record: RepoRecord) => void
   lockWorktree: (record: RepoRecord) => void

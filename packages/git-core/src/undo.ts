@@ -1,7 +1,7 @@
 import type { ResetMode } from '@gitreedesk/shared'
 import { assertRefName } from './branches'
 import { resetRepo } from './reset'
-import { runGitOrThrow } from './run'
+import { runGit, runGitOrThrow } from './run'
 import { stashStore } from './stashes'
 import { addWorktree } from './worktrees'
 
@@ -107,6 +107,15 @@ export async function performUndo(repoPath: string, options: PerformUndoOptions)
       const branch = descriptor.target
       if (branch !== undefined && branch.length > 0 && branch !== 'HEAD') {
         assertRefName(branch)
+        // Removing a worktree together with its branch deletes the branch too;
+        // recreate it at the saved commit before checking it out again.
+        const exists = await runGit(['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`], {
+          cwd: repoPath,
+          signal: options.signal
+        })
+        if (exists.code !== 0) {
+          await runGitOrThrow(['branch', branch, sha], { cwd: repoPath, signal: options.signal })
+        }
         await addWorktree({
           repoPath,
           path,

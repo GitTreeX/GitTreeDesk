@@ -138,6 +138,7 @@ const en = {
     restoreBackup: 'Restore from Backup…',
     newWorktree: 'New Worktree…',
     removeWorktree: 'Remove Worktree…',
+    removeWorktreeAndDeleteBranch: 'Remove Worktree and Delete Branch…',
     moveWorktree: 'Move Worktree…',
     lockWorktree: 'Lock Worktree',
     unlockWorktree: 'Unlock Worktree',
@@ -843,6 +844,18 @@ const en = {
       'The worktree has uncommitted changes. Forcing the removal discards them; the current state is backed up first, so it can be undone.',
     forceAction: 'Force Remove',
     removed: 'Removed worktree {{name}}',
+    removeBranchTitle: 'Remove worktree “{{name}}” and delete branch “{{branch}}”?',
+    removeBranchBody:
+      '“{{path}}” is removed from disk and from the worktree list, and the local branch “{{branch}}” is deleted too. This can be undone.',
+    removeBranchAction: 'Remove and Delete',
+    removeBranchDirtyTitle: 'Force remove worktree “{{name}}” and delete its branch?',
+    removeBranchDirtyBody:
+      'The worktree has uncommitted changes. Forcing the removal discards them and then deletes branch “{{branch}}”; the current state is backed up first, so it can be undone.',
+    branchUnmergedTitle: 'Branch “{{branch}}” is not fully merged. Delete it anyway?',
+    branchUnmergedBody:
+      'Commits on this branch are not in the current branch. Continuing force-deletes the branch and removes the worktree; a backup ref is created first so it can be restored.',
+    branchUnmergedAction: 'Force Delete and Remove',
+    removedWithBranch: 'Removed worktree {{name}} and deleted its branch',
     pruned: 'Pruned stale worktree records',
     locked: 'Locked worktree {{name}}',
     unlocked: 'Unlocked worktree {{name}}',

@@ -1670,8 +1670,10 @@ async restoreLast(): Promise<WorkspaceRestoreResponse> {
 
   /**
    * Removes a linked worktree. A locked worktree is refused; a dirty one requires
-   * `force`, which takes a backup ref first. Either way the removal stays undoable
-   * by recreating the worktree.
+   * `force`, which takes a backup ref first. With `deleteBranch` the branch checked
+   * out by the worktree is deleted as well; an unmerged branch requires `forceBranch`
+   * and also gets a backup ref. The removal stays undoable by recreating the
+   * worktree (and its branch when it was deleted).
    */
   async gitWorktreeRemove(request: GitWorktreeRemoveRequest): Promise<GitWorktreeRemoveResponse> {
     const session = this.#requireSession()
@@ -1679,6 +1681,10 @@ async restoreLast(): Promise<WorkspaceRestoreResponse> {
     const target = await this.#findWorktree(record, request.path)
     if (target === null) {
       throw new ServiceError('invalid-request', `Unknown worktree: ${request.path}`)
+    }
+    const branch = target.branch === null ? null : target.branch.replace(/^refs\/heads\//, '')
+    if (request.deleteBranch === true && branch === null) {
+      throw new ServiceError('invalid-request', `Worktree "${target.path}" is not on a local branch`)
     }
     // Run from the main checkout: removing the directory git currently sits in
     // fails on Windows.
@@ -1694,11 +1700,30 @@ async restoreLast(): Promise<WorkspaceRestoreResponse> {
         if (dirty === true) {
           throw new ServiceError('worktree-dirty', `Worktree "${target.path}" has uncommitted changes`)
         }
-      } else if (target.sha !== null) {
+      }
+      let branchMerged = true
+      if (request.deleteBranch === true && branch !== null) {
+        branchMerged = await isBranchMerged(repoPath, branch)
+        if (!branchMerged && request.forceBranch !== true) {
+          throw new ServiceError(
+            'branch-unmerged',
+            `Branch "${branch}" is not fully merged into the current branch`
+          )
+        }
+      }
+      if (request.deleteBranch === true && branch !== null && !branchMerged) {
+        backup = await createBackupRef({
+          repoPath,
+          op: 'branch-delete',
+          target: `refs/heads/${branch}`
+        })
+      } else if (request.force === true && target.sha !== null) {
         backup = await createBackupRef({ repoPath, op: 'worktree-remove', target: target.sha })
       }
       await removeWorktree({ repoPath, path: target.path, force: request.force === true })
-      const branch = target.branch === null ? null : target.branch.replace(/^refs\/heads\//, '')
+      if (request.deleteBranch === true && branch !== null) {
+        await deleteBranch(repoPath, branch, { force: !branchMerged })
+      }
       const undo = this.#recordOperation(record, 'worktree-remove', {
         backupRef: backup?.ref ?? null,
         undoState: encodeUndoState({

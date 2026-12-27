@@ -965,6 +965,10 @@ export interface GitWorktreeMoveResponse {
 export interface GitWorktreeRemoveRequest extends GitWorktreeTargetRequest {
   /** Confirms removing a dirty worktree; a backup ref is taken first. */
   force?: boolean
+  /** Also deletes the local branch checked out by the worktree. */
+  deleteBranch?: boolean
+  /** Confirms deleting that branch when it is not fully merged; a backup ref is taken first. */
+  forceBranch?: boolean
 }
 
 export interface GitWorktreeRemoveResponse {

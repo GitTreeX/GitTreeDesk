@@ -1153,6 +1153,57 @@ describe('worktree operations', () => {
   )
 
   it(
+    'removes a worktree together with its branch and asks before deleting an unmerged branch',
+    async () => {
+      const root = await tempDir('gtd-svc-wt-')
+      const userData = await tempDir('gtd-svc-data-')
+      const repo = join(root, 'api-server')
+      await initRepo(repo)
+
+      const events: WorkspaceServiceEvent[] = []
+      const instance = service(userData, events)
+      const descriptor = await instance.open(root)
+      const gitDir = descriptor.records[0]?.gitDir ?? ''
+
+      const cleanPath = join(root, '__worktree__', 'api-server_clean')
+      await instance.gitWorktreeAdd({ gitDir, path: cleanPath, newBranch: 'feature/clean' })
+      const clean = await instance.gitWorktreeRemove({
+        gitDir,
+        path: cleanPath,
+        deleteBranch: true
+      })
+      expect(clean).toMatchObject({ backup: null, undo: { op: 'worktree-remove' } })
+      expect((await git(repo, ['branch', '--list', 'feature/clean'])).trim()).toBe('')
+      expect((await git(repo, ['worktree', 'list'])).trim()).not.toContain('api-server_clean')
+
+      const topicPath = join(root, '__worktree__', 'api-server_topic')
+      await instance.gitWorktreeAdd({ gitDir, path: topicPath, newBranch: 'feature/topic' })
+      await writeFile(join(topicPath, 'topic.txt'), 'topic\n')
+      await commitAll(topicPath, 'topic work')
+      const topicSha = (await git(repo, ['rev-parse', 'refs/heads/feature/topic'])).trim()
+
+      await expect(
+        instance.gitWorktreeRemove({ gitDir, path: topicPath, deleteBranch: true })
+      ).rejects.toMatchObject({ code: 'branch-unmerged' })
+      // Nothing was removed or deleted before the force confirmation.
+      expect((await git(repo, ['worktree', 'list'])).trim()).toContain('api-server_topic')
+      expect((await git(repo, ['rev-parse', 'refs/heads/feature/topic'])).trim()).toBe(topicSha)
+
+      const forced = await instance.gitWorktreeRemove({
+        gitDir,
+        path: topicPath,
+        deleteBranch: true,
+        forceBranch: true
+      })
+      expect(forced.backup?.op).toBe('branch-delete')
+      expect(forced.backup?.sha).toBe(topicSha)
+      expect((await git(repo, ['branch', '--list', 'feature/topic'])).trim()).toBe('')
+      expect((await git(repo, ['worktree', 'list'])).trim()).not.toContain('api-server_topic')
+    },
+    60_000
+  )
+
+  it(
     'protects locked worktrees, removes after unlock and prunes deleted worktrees',
     async () => {
       const root = await tempDir('gtd-svc-wt-')

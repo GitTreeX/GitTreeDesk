@@ -218,6 +218,11 @@ export function useRepoMenu(): (
         onSelect: () => operations.removeWorktree(record)
       },
       {
+        label: t('menu.removeWorktreeAndDeleteBranch'),
+        disabled: !isWorktree || !canTarget || prunable || branch === null,
+        onSelect: () => operations.removeWorktreeAndDeleteBranch(record)
+      },
+      {
         label: t('menu.moveWorktree'),
         disabled: !isWorktree || !canTarget || prunable,
         onSelect: () => operations.moveWorktree(record)
