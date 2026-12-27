@@ -38,6 +38,7 @@ import {
   SCM_QUICK_FILTERS,
   unstagePathspecs,
   UNTRACKED_PAGE,
+  type ScmGroup,
   type ScmGroupBlock,
   type ScmQuickFilter,
   type ScmRepoSection,
@@ -51,16 +52,14 @@ import { HighlightText } from './HighlightText'
 import { OperationBanner } from './OperationBanner'
 import { RemotePushMenu } from './RemotePushMenu'
 import { branchLabel } from './RepoBadges'
+import { RowButton, ScmRowActions } from './ScmRowActions'
 import {
   ArchiveIcon,
-  CheckSquareIcon,
   ChevronRightIcon,
   GraphIcon,
-  IgnoreIcon,
   MinusIcon,
   PlusIcon,
   SearchIcon,
-  UndoIcon,
   UploadIcon,
   XIcon
 } from './icons'
@@ -102,6 +101,35 @@ function itemId(section: ScmRepoSection, row: ScmRow): string {
 
 function absPath(record: RepoRecord, relPath: string): string {
   return `${record.path}/${relPath.replace(/\/$/, '')}`
+}
+
+/**
+ * One thing a hover/menu action can operate on: a single changed row or a folder. Both
+ * are described the same way so the row action component can drive either.
+ */
+interface ScmActionTarget {
+  section: ScmRepoSection
+  group: ScmGroup
+  /** Shown in the discard confirmation. */
+  name: string
+  stagePaths: readonly string[]
+  unstagePaths: readonly string[]
+  trackedPaths: readonly string[]
+  trashPath: string
+  ignorePath: string
+}
+
+function rowActionTarget(section: ScmRepoSection, row: ScmRow): ScmActionTarget {
+  return {
+    section,
+    group: row.group,
+    name: row.name,
+    stagePaths: row.group === 'staged' ? [] : stagePathspecs([row]),
+    unstagePaths: row.group === 'staged' ? unstagePathspecs([row]) : [],
+    trackedPaths: row.group === 'unstaged' ? [row.path] : [],
+    trashPath: row.group === 'untracked' ? absPath(section.record, row.path) : '',
+    ignorePath: row.path
+  }
 }
 
 /** Directory a row's terminal starts in: the folder itself for directory rows, else the file's parent. */
@@ -199,7 +227,7 @@ export function ScmView(): JSX.Element {
   const statusesRef = useRef(statuses)
   statusesRef.current = statuses
   const [menu, setMenu] = useState<ScmMenuState | null>(null)
-  const [discardRows, setDiscardRows] = useState<FlatItem[] | null>(null)
+  const [discardTargets, setDiscardTargets] = useState<ScmActionTarget[] | null>(null)
   const [scrollTarget, setScrollTarget] = useState<string | null>(null)
   const [repoScrollTarget, setRepoScrollTarget] = useState<string | null>(null)
   const stateRoot = workspaceStateKey(descriptor?.root ?? '', 'scm')
@@ -540,19 +568,39 @@ export function ScmView(): JSX.Element {
     void invokeBatches([{ record: section.record, paths: new Set(paths) }], 'git:unstage')
   }, [])
 
-  const runStagePaths = useCallback((section: ScmRepoSection, paths: readonly string[]): void => {
-    if (paths.length === 0) return
-    void invokeBatches([{ record: section.record, paths: new Set(paths) }], 'git:stage')
+  const runStageTarget = useCallback((target: ScmActionTarget): void => {
+    if (target.stagePaths.length === 0) return
+    void invokeBatches(
+      [{ record: target.section.record, paths: new Set(target.stagePaths) }],
+      'git:stage'
+    )
   }, [])
 
-  const runDiscard = useCallback((picked: readonly FlatItem[]): void => {
+  const runUnstageTarget = useCallback((target: ScmActionTarget): void => {
+    if (target.unstagePaths.length === 0) return
+    void invokeBatches(
+      [{ record: target.section.record, paths: new Set(target.unstagePaths) }],
+      'git:unstage'
+    )
+  }, [])
+
+  const runDiscardTargets = useCallback((targets: readonly ScmActionTarget[]): void => {
     void (async () => {
-      const tracked = picked.filter((item) => item.row.group === 'unstaged')
-      await invokeBatches(collectBatches(tracked, (row) => [row.path]), 'git:discard')
-      for (const item of picked) {
-        if (item.row.group !== 'untracked') continue
+      const batches = new Map<string, RepoBatch>()
+      for (const target of targets) {
+        if (target.trackedPaths.length === 0) continue
+        let batch = batches.get(target.section.key)
+        if (batch === undefined) {
+          batch = { record: target.section.record, paths: new Set() }
+          batches.set(target.section.key, batch)
+        }
+        for (const path of target.trackedPaths) batch.paths.add(path)
+      }
+      await invokeBatches([...batches.values()], 'git:discard')
+      for (const target of targets) {
+        if (target.trashPath === '') continue
         try {
-          await api.invoke('fs:trash', { path: absPath(item.section.record, item.row.path) })
+          await api.invoke('fs:trash', { path: target.trashPath })
         } catch (error) {
           notifyError(error instanceof Error ? error.message : String(error))
         }
@@ -560,13 +608,23 @@ export function ScmView(): JSX.Element {
     })()
   }, [])
 
+  const confirmDiscardTargets = useCallback(
+    (targets: readonly ScmActionTarget[]): void => {
+      if (targets.length === 0) return
+      if (targets.every((target) => target.group === 'untracked')) {
+        runDiscardTargets(targets)
+      } else {
+        setDiscardTargets([...targets])
+      }
+    },
+    [runDiscardTargets]
+  )
+
   const confirmDiscard = useCallback(
     (picked: readonly FlatItem[]): void => {
-      const untrackedOnly = picked.every((item) => item.row.group === 'untracked')
-      if (untrackedOnly) runDiscard(picked)
-      else setDiscardRows([...picked])
+      confirmDiscardTargets(picked.map((item) => rowActionTarget(item.section, item.row)))
     },
-    [runDiscard]
+    [confirmDiscardTargets]
   )
 
   const toggleStaged = useCallback(
@@ -617,11 +675,14 @@ export function ScmView(): JSX.Element {
     [descriptor, setIgnoredChanges, t]
   )
 
-  const ignoreRow = useCallback(
-    (item: FlatItem): void => {
-      if (item.row.group !== 'untracked') return
+  const ignoreTarget = useCallback(
+    (target: ScmActionTarget): void => {
+      if (target.group !== 'untracked') return
       void api
-        .invoke('git:ignore', { gitDir: item.section.record.gitDir, path: item.row.path })
+        .invoke('git:ignore', {
+          gitDir: target.section.record.gitDir,
+          path: target.ignorePath
+        })
         .then(({ pattern }) => {
           notify({ message: t('scm.ignored', { pattern }) })
         })
@@ -1002,7 +1063,10 @@ export function ScmView(): JSX.Element {
       })
     }
     if (untracked) {
-      menu.push({ label: t('scm.ignore'), onSelect: () => ignoreRow(item) })
+      menu.push({
+        label: t('scm.ignore'),
+        onSelect: () => ignoreTarget(rowActionTarget(item.section, item.row))
+      })
     }
     menu.push({
       label: t('scm.ignoreForNow'),
@@ -1519,22 +1583,22 @@ export function ScmView(): JSX.Element {
         />
       )}
 
-      {discardRows !== null && (
+      {discardTargets !== null && (
         <ConfirmDialog
           title={t('scm.discardTitle')}
           body={
-            discardRows.length === 1
-              ? t('scm.discardBodyOne', { name: discardRows[0]?.row.name ?? '' })
-              : t('scm.discardBodyMany', { count: discardRows.length })
+            discardTargets.length === 1
+              ? t('scm.discardBodyOne', { name: discardTargets[0]?.name ?? '' })
+              : t('scm.discardBodyMany', { count: discardTargets.length })
           }
           confirmLabel={t('scm.discard')}
           danger
           onConfirm={() => {
-            const picked = discardRows
-            setDiscardRows(null)
-            runDiscard(picked)
+            const targets = discardTargets
+            setDiscardTargets(null)
+            runDiscardTargets(targets)
           }}
-          onClose={() => setDiscardRows(null)}
+          onClose={() => setDiscardTargets(null)}
         />
       )}
     </div>
@@ -1546,9 +1610,8 @@ export function ScmView(): JSX.Element {
     block: ScmGroupBlock
   ): JSX.Element {
     const prefix = `${node.path}/`
-    const paths = new Set(
-      block.rows.filter((row) => row.path.startsWith(prefix)).map((row) => row.path)
-    )
+    const dirRows = block.rows.filter((row) => row.path.startsWith(prefix))
+    const paths = new Set(dirRows.map((row) => row.path))
     if (block.group === 'untracked') {
       const repoPrefix = `${section.record.gitDir}\0`
       for (const [key, children] of untrackedChildren) {
@@ -1557,6 +1620,20 @@ export function ScmView(): JSX.Element {
       }
     }
     const canStage = block.group === 'unstaged' || block.group === 'untracked'
+    const target: ScmActionTarget = {
+      section,
+      group: block.group,
+      name: node.name,
+      stagePaths: canStage ? [...paths] : [],
+      unstagePaths:
+        block.group === 'staged'
+          ? unstagePathspecs(dirRows)
+          : [],
+      trackedPaths: block.group === 'unstaged' ? [...paths] : [],
+      trashPath:
+        block.group === 'untracked' ? absPath(section.record, node.path) : '',
+      ignorePath: `${node.path}/`
+    }
     return (
       <div
         key={node.key}
@@ -1583,15 +1660,20 @@ export function ScmView(): JSX.Element {
           {node.count}
         </span>
         <span className="min-w-0 flex-1" />
-        {canStage && (
-          <span className="hidden shrink-0 items-center gap-0.5 group-hover/row:flex group-focus-within/row:flex">
-            <RowButton
-              label={t('scm.stageDir')}
-              onClick={() => runStagePaths(section, [...paths])}
-              icon={<PlusIcon className="size-3.5" />}
-            />
-          </span>
-        )}
+        <ScmRowActions
+          group={block.group}
+          subject="dir"
+          onStage={target.stagePaths.length > 0 ? () => runStageTarget(target) : undefined}
+          onUnstage={
+            target.unstagePaths.length > 0 ? () => runUnstageTarget(target) : undefined
+          }
+          onDiscard={
+            target.trackedPaths.length > 0 || target.trashPath !== ''
+              ? () => confirmDiscardTargets([target])
+              : undefined
+          }
+          onIgnore={block.group === 'untracked' ? () => ignoreTarget(target) : undefined}
+        />
       </div>
     )
   }
@@ -1607,6 +1689,7 @@ export function ScmView(): JSX.Element {
     const isSelected = selected.has(id)
     const tone = LETTER_TONE[row.letter] ?? 'text-muted'
     const item: FlatItem = { id, section, row }
+    const target = rowActionTarget(section, row)
     return (
       <div
         key={id}
@@ -1638,114 +1721,28 @@ export function ScmView(): JSX.Element {
           <span className="min-w-0 truncate font-mono text-xs text-muted">{row.dir}</span>
         )}
         <span className="min-w-0 flex-1" />
-        <span className="hidden shrink-0 items-center gap-0.5 group-hover/row:flex group-focus-within/row:flex">
-          {row.group === 'conflicts' && (
-            <>
-              <ConflictChip
-                label={t('conflict.ours')}
-                title={t('conflict.oursHint')}
-                onClick={() => resolveConflict(item, 'ours')}
-              />
-              <ConflictChip
-                label={t('conflict.theirs')}
-                title={t('conflict.theirsHint')}
-                onClick={() => resolveConflict(item, 'theirs')}
-              />
-              <ConflictChip
-                label={t('conflict.both')}
-                title={t('conflict.bothHint')}
-                onClick={() => resolveConflict(item, 'both')}
-              />
-              <RowButton
-                label={t('scm.resolve')}
-                onClick={() => runStage([item])}
-                icon={<CheckSquareIcon className="size-3.5" />}
-              />
-            </>
-          )}
-          {row.group === 'staged' && (
-            <RowButton
-              label={t('scm.unstage')}
-              onClick={() => runUnstage([item])}
-              icon={<MinusIcon className="size-3.5" />}
-            />
-          )}
-          {row.group !== 'staged' && row.group !== 'conflicts' && (
-            <RowButton
-              label={t('scm.stage')}
-              onClick={() => runStage([item])}
-              icon={<PlusIcon className="size-3.5" />}
-            />
-          )}
-          {(row.group === 'unstaged' || row.group === 'untracked') && (
-            <RowButton
-              label={t('scm.discard')}
-              onClick={() => confirmDiscard([item])}
-              icon={<UndoIcon className="size-3.5" />}
-            />
-          )}
-          {row.group === 'untracked' && (
-            <RowButton
-              label={t('scm.ignore')}
-              onClick={() => ignoreRow(item)}
-              icon={<IgnoreIcon className="size-3.5" />}
-            />
-          )}
-        </span>
+        <ScmRowActions
+          group={row.group}
+          onStage={
+            target.stagePaths.length > 0 && row.group !== 'conflicts'
+              ? () => runStageTarget(target)
+              : undefined
+          }
+          onUnstage={target.unstagePaths.length > 0 ? () => runUnstageTarget(target) : undefined}
+          onDiscard={
+            target.trackedPaths.length > 0 || target.trashPath !== ''
+              ? () => confirmDiscardTargets([target])
+              : undefined
+          }
+          onIgnore={row.group === 'untracked' ? () => ignoreTarget(target) : undefined}
+          onResolveConflict={
+            row.group === 'conflicts' ? () => runStage([item]) : undefined
+          }
+          onConflictSide={
+            row.group === 'conflicts' ? (side) => resolveConflict(item, side) : undefined
+          }
+        />
       </div>
     )
   }
-}
-
-function ConflictChip({
-  label,
-  title,
-  onClick
-}: {
-  label: string
-  title: string
-  onClick: () => void
-}): JSX.Element {
-  return (
-    <button
-      type="button"
-      tabIndex={-1}
-      title={title}
-      className="rounded border border-line px-1 py-px text-[10px] text-muted hover:bg-ink/10 hover:text-ink"
-      onMouseDown={(event) => event.stopPropagation()}
-      onClick={(event) => {
-        event.stopPropagation()
-        onClick()
-      }}
-    >
-      {label}
-    </button>
-  )
-}
-
-function RowButton({
-  label,
-  icon,
-  onClick
-}: {
-  label: string
-  icon: JSX.Element
-  onClick: () => void
-}): JSX.Element {
-  return (
-    <button
-      type="button"
-      tabIndex={-1}
-      title={label}
-      aria-label={label}
-      className="rounded p-0.5 text-muted hover:bg-ink/10 hover:text-ink"
-      onMouseDown={(event) => event.stopPropagation()}
-      onClick={(event) => {
-        event.stopPropagation()
-        onClick()
-      }}
-    >
-      {icon}
-    </button>
-  )
 }
