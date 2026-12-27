@@ -161,7 +161,9 @@ export class WorkspaceSession {
     this.#registry.replace(result.repos)
 
     const active = this.#activeRecords(result.repos)
-    await this.#startWatcher(loaded.config, active)
+    // Watching is not needed to paint the workspace; a large tree can take a while
+    // to subscribe, so it starts in the background while statuses warm up.
+    this.#startWatcher(loaded.config)
     this.#startLayeredWarmup(active)
     return result
   }
@@ -173,10 +175,10 @@ export class WorkspaceSession {
     return records.filter((record) => !isRepoArchived(config, record.relPath))
   }
 
-  async #startWatcher(config: WorkspaceConfig, records: readonly RepoRecord[]): Promise<void> {
+  #startWatcher(config: WorkspaceConfig): void {
     const backend = this.#options.watchBackend === undefined ? parcelWatchBackend : this.#options.watchBackend
     if (backend === null) return
-    this.#watcher = new WatcherService({
+    const watcher = new WatcherService({
       backend,
       root: this.#root,
       config,
@@ -188,8 +190,14 @@ export class WorkspaceSession {
       onTreeChange: (paths) => this.#refreshTree(paths),
       onDegraded: this.#options.onDegraded
     })
-    await this.#watcher.start()
-    this.#watcher.updateRepos(records)
+    this.#watcher = watcher
+    void watcher.start().then(
+      () => {
+        if (this.#watcher !== watcher) return
+        watcher.updateRepos(this.#activeRecords())
+      },
+      (error: unknown) => console.warn('[workspace] watcher failed to start', error)
+    )
   }
 
   setConfig(config: WorkspaceConfig): void {

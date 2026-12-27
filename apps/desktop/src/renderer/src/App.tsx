@@ -37,6 +37,24 @@ import { nextTheme } from './theme'
 import { allColumns, findColumn } from './shell/layout-model'
 import { checkoutKey } from './tree/repos-model'
 
+/** Keeps quick restores from flashing the message; slower ones still show it. */
+function RestoringSplash(): JSX.Element {
+  const { t } = useTranslation()
+  const [showText, setShowText] = useState(false)
+  useEffect(() => {
+    const timer = window.setTimeout(() => setShowText(true), 200)
+    return () => window.clearTimeout(timer)
+  }, [])
+  return (
+    <div
+      className="flex min-h-0 flex-1 items-center justify-center text-sm text-muted"
+      aria-busy="true"
+    >
+      {showText ? t('welcome.restoring') : null}
+    </div>
+  )
+}
+
 const TRUST_PROMPTED_KEY = 'trust.promptedRoots'
 
 function persist(key: string, value: unknown): void {
@@ -386,9 +404,7 @@ function AppRoot(): JSX.Element {
       onDrop={onDrop}
     >
       {workspace.restoring ? (
-        <div className="flex min-h-0 flex-1 items-center justify-center text-sm text-muted">
-          {t('welcome.restoring')}
-        </div>
+        <RestoringSplash />
       ) : descriptor === null ? (
         <WelcomeView />
       ) : (

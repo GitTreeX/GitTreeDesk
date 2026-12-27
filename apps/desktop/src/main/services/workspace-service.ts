@@ -509,11 +509,12 @@ export class WorkspaceService {
     }
     if (existing !== null) await this.#closeSession()
 
-    await this.#applyGitSettings(root)
-    await this.#reloadUntrackedStrategy(root)
-    const pollIntervalMs = await this.#resolvePollInterval(root)
-
-    const seedRecords = await this.#seedRecords(root)
+    const [, pollIntervalMs, seedRecords] = await Promise.all([
+      this.#applyGitSettings(root),
+      this.#resolvePollInterval(root),
+      this.#seedRecords(root),
+      this.#reloadUntrackedStrategy(root)
+    ])
     const session = new WorkspaceSession({
       root,
       pool: this.#pool,
