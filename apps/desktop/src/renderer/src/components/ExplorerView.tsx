@@ -224,15 +224,7 @@ export function ExplorerView({
     [descriptor]
   )
 
-  // Whether checkouts live below this directory; ignoring the directory hides them all.
-  const hasReposBelow = useCallback(
-    (path: string): boolean =>
-      (descriptor?.records ?? []).some(
-        (record) => record.gitDir.length > 0 && record.path.startsWith(`${path}/`)
-      ),
-    [descriptor]
-  )
-
+  
   const absolutePathFor = useCallback(
     (path: string): string => {
       if (path.startsWith('/') || /^[A-Za-z]:\//.test(path)) return path
@@ -799,78 +791,76 @@ export function ExplorerView({
       // can only resolve an outer repository here; keep this folder's menu scoped to its state.
       items.push(
         {
-          label: t('menu.ignoreRepoIgnored'),
+          label: t('menu.ignoreDirIgnored'),
           disabled: true
         },
         {
-          label: t('menu.unignoreRepo'),
+          label: t('menu.unignoreDir'),
           onSelect: () => void repoStates.unignorePath(relPath, row.name)
         }
       )
-    } else if (repo !== null) {
-      const archived = isRepoArchived(archivedConfig, repo.relPath)
-      const repoIgnored = repoStates.isIgnored(repo)
-      items.push(
-        {
-          label: t('menu.revealInScm'),
-          onSelect: () => tree.requestScmReveal(row.path)
-        },
-        {
-          label: t('menu.revealInRepos'),
-          onSelect: () => tree.requestRepoFocus(repo.path)
-        },
-        {
-          label: t('menu.openGraph'),
-          divider: true,
-          onSelect: () => graph.openGraph(repo)
-        },
-        ...(archived
-          ? [
+    } else {
+      if (repo !== null) {
+        const archived = isRepoArchived(archivedConfig, repo.relPath)
+        const repoIgnored = repoStates.isIgnored(repo)
+        items.push(
+          {
+            label: t('menu.revealInScm'),
+            onSelect: () => tree.requestScmReveal(row.path)
+          },
+          {
+            label: t('menu.revealInRepos'),
+            onSelect: () => tree.requestRepoFocus(repo.path)
+          },
+          {
+            label: t('menu.openGraph'),
+            divider: true,
+            onSelect: () => graph.openGraph(repo)
+          },
+          ...(archived
+            ? [
+                {
+                  label: t('menu.unarchiveRepo'),
+                  divider: true,
+                  onSelect: () => void repoStates.unarchive(repo)
+                }
+              ]
+            : [
+                {
+                  label: t('menu.archiveRepo'),
+                  divider: true,
+                  onSelect: () => void repoStates.archive(repo)
+                }
+              ])
+        )
+        // Repository state applies only when the clicked folder is the checkout root itself.
+        if (isRepoRoot) {
+          if (repoIgnored) {
+            items.push(
               {
-                label: t('menu.unarchiveRepo'),
-                divider: true,
-                onSelect: () => void repoStates.unarchive(repo)
-              }
-            ]
-          : [
+                label: t('menu.ignoreRepoIgnored'),
+                disabled: true
+              },
               {
-                label: t('menu.archiveRepo'),
-                divider: true,
-                onSelect: () => void repoStates.archive(repo)
+                label: t('menu.unignoreRepo'),
+                onSelect: () => void repoStates.unignore(repo)
               }
-            ])
-      )
-      // Repository state applies only when the clicked folder is the checkout root itself.
-      if (isRepoRoot) {
-        if (repoIgnored) {
-          items.push(
-            {
-              label: t('menu.ignoreRepoIgnored'),
-              disabled: true
-            },
-            {
-              label: t('menu.unignoreRepo'),
-              onSelect: () => void repoStates.unignore(repo)
-            }
-          )
-        } else {
-          items.push({
-            label: t('menu.ignoreRepo'),
-            onSelect: () => void repoStates.ignore(repo)
-          })
+            )
+          } else {
+            items.push({
+              label: t('menu.ignoreRepo'),
+              onSelect: () => void repoStates.ignore(repo)
+            })
+          }
         }
       }
-    }
-    if (
-      !ignoredRepo &&
-      row.kind === 'dir' &&
-      !isRepoRoot &&
-      hasReposBelow(row.path)
-    ) {
-      items.push({
-        label: t('menu.ignoreRepo'),
-        onSelect: () => void repoStates.ignorePath(relPath, row.name)
-      })
+      // Every other folder can be ignored as a directory, whether or not it is a checkout.
+      if (row.kind === 'dir' && !isRepoRoot) {
+        items.push({
+          label: t('menu.ignoreDir'),
+          onSelect: () => void repoStates.ignorePath(relPath, row.name)
+        })
+      }
     }
     items.push(
       {
