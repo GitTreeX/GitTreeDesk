@@ -30,6 +30,7 @@ import { useTerminal } from '../contexts/terminal'
 import { useTreeUi } from '../contexts/tree'
 import { useWorkspace } from '../contexts/workspace'
 import { useRepoStates } from '../use-repo-states'
+import { workspaceStateKey } from '../lib/workspace-state'
 import { notify, notifyError } from '../notify'
 import { WORKTREE_SOURCE, compareSourceItems, sourceLabel } from '../lib/compare-sources'
 import { rowHeightFor } from '../theme'
@@ -95,6 +96,14 @@ interface FolderCompare {
   files: readonly FileChange[]
 }
 
+function isWithinRoot(path: string, root: string): boolean {
+  if (path === root) return true
+  const slashPrefix = root.endsWith('/') ? root : `${root}/`
+  if (path.startsWith(slashPrefix)) return true
+  const backslashPrefix = root.endsWith('\\') ? root : `${root}\\`
+  return root.includes('\\') && path.startsWith(backslashPrefix)
+}
+
 export function ExplorerView({
   filter,
   onClearFilter
@@ -145,6 +154,7 @@ export function ExplorerView({
   const [found, setFound] = useState<FoundEntries | null>(null)
   const [searchPending, setSearchPending] = useState(false)
   const [searchCollapsed, setSearchCollapsed] = useState<ReadonlySet<string>>(new Set())
+  const explorerHydratedRef = useRef(false)
 
   const query = filter.trim()
   const searchActive = query.length > 0
@@ -272,13 +282,62 @@ export function ExplorerView({
   )
 
   useEffect(() => {
+    explorerHydratedRef.current = false
     setChildren(EMPTY_CHILDREN)
     setExpanded(new Set())
     setCursorPath(null)
     setCompareBase(null)
     setRootError(null)
-    void load(root, false)
+    if (root === '') return
+    let live = true
+    void (async () => {
+      await load(root, false)
+      if (!live) return
+      const saved = await api
+        .invoke('ui-state:get', { key: workspaceStateKey(root, 'explorer.state') })
+        .then(({ value }) => value)
+        .catch((error: unknown) => {
+          console.error('[explorer] loading saved expansion failed', error)
+          return null
+        })
+      if (!live) return
+      let restoredExpanded: string[] = []
+      let restoredCursor: string | null = null
+      if (typeof saved === 'object' && saved !== null) {
+        const record = saved as { expanded?: unknown; cursorPath?: unknown }
+        if (Array.isArray(record.expanded)) {
+          restoredExpanded = [...new Set(record.expanded)]
+            .filter(
+              (dir): dir is string =>
+                typeof dir === 'string' && dir !== root && isWithinRoot(dir, root)
+            )
+            .slice(0, 500)
+          await Promise.all(restoredExpanded.map((dir) => load(dir, true)))
+          if (!live) return
+        }
+        if (typeof record.cursorPath === 'string' && isWithinRoot(record.cursorPath, root)) {
+          restoredCursor = record.cursorPath
+        }
+      }
+      setExpanded(new Set(restoredExpanded))
+      if (restoredCursor !== null) setCursorPath(restoredCursor)
+      explorerHydratedRef.current = true
+    })()
+    return () => {
+      live = false
+    }
   }, [root, load])
+
+  // Persist expanded folders and the cursor so the same tree comes back after reload.
+  useEffect(() => {
+    if (root === '' || !explorerHydratedRef.current) return
+    void api
+      .invoke('ui-state:set', {
+        key: workspaceStateKey(root, 'explorer.state'),
+        value: { expanded: [...expanded], cursorPath }
+      })
+      .catch((error: unknown) => console.error('[explorer] persisting state failed', error))
+  }, [root, expanded, cursorPath])
 
   // Watch every expanded folder; the workspace root watch lives in TreeUiProvider.
   const watchedRef = useRef(new Set<string>())

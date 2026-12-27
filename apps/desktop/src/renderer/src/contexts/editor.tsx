@@ -11,101 +11,48 @@ import {
   type ReactNode
 } from 'react'
 import type { DiffSource, RepoRecord } from '@gitreedesk/shared'
+import { api } from '../api'
 import { compareOrder, compareTabId } from '../editor/compare'
 import { useEditorSettings, type EditorSettings } from '../editor/settings'
+import {
+  baseName,
+  commitTabId,
+  fileTabId,
+  graphTabId,
+  GRAPH_TAB_LIMIT,
+  repoInfoOf,
+  SETTINGS_TAB_ID,
+  SHORTCUTS_TAB_ID,
+  type EditorTab,
+  type FileDiffState,
+  type FileTab,
+  type FileViewMode,
+  type RepoTabInfo
+} from '../editor/tabs'
+import { restoreEditorTabs, serializeEditorTabs } from '../editor/tabs-storage'
+import { workspaceStateKey } from '../lib/workspace-state'
 import type { ScmRow } from '../tree/scm-model'
 import { useWorkspace } from './workspace'
 
+export { baseName, commitTabId, fileTabId, graphTabId, GRAPH_TAB_LIMIT, repoInfoOf, SETTINGS_TAB_ID, SHORTCUTS_TAB_ID } from '../editor/tabs'
+export type {
+  CommitTab,
+  CompareTab,
+  EditorTab,
+  FileDiffState,
+  FileDiffTab,
+  FileTab,
+  FileViewMode,
+  GraphTab,
+  RepoTabInfo,
+  SettingsTab,
+  ShortcutsTab
+} from '../editor/tabs'
+export { restoreEditorTabs, serializeEditorTabs } from '../editor/tabs-storage'
+export type { EditorTabsSnapshot, PersistedEditorTabs } from '../editor/tabs-storage'
+
 /** The parent of a root commit; reading it yields an empty tree in any repository. */
 export const EMPTY_TREE_SHA = '4b825dc642cb6eb9a060e54bf8d69288fbee4904'
-
-export interface RepoTabInfo {
-  gitDir: string
-  /** Absolute worktree root, forward slashes. */
-  repoPath: string
-  name: string
-}
-
-/** Which view a file tab shows: the editable file, or a diff of it. */
-export type FileViewMode = 'file' | 'unstaged' | 'staged'
-
-/** Comparison shown by a file tab while it is in the diff view. */
-export interface FileDiffState {
-  /** Repo-relative path of the new side. */
-  path: string
-  origPath: string | undefined
-  from: DiffSource
-  to: DiffSource
-  /** Preview only: hunk staging actions are hidden (used for ignored changes). */
-  readOnly?: boolean
-}
-
-export interface FileTab {
-  kind: 'file'
-  id: string
-  /** Absolute path, forward slashes. */
-  path: string
-  name: string
-  /** Line to reveal; re-requesting bumps {@link focusTicket}. */
-  line: number | undefined
-  focusTicket: number
-  /** Repository owning the file; enables the File / Changes / Staged switcher. */
-  repo?: RepoTabInfo
-  /** Repo-relative path of the new side. */
-  relPath?: string
-  origPath?: string | null
-  /** Defaults to the editable file view. */
-  view?: 'file' | 'diff'
-  /** Present while {@link view} is `'diff'`. */
-  diff?: FileDiffState
-}
-
-/** A file tab known to belong to a repository and to be showing a comparison. */
-export type FileDiffTab = FileTab & { repo: RepoTabInfo; diff: FileDiffState }
-
-export interface CommitTab {
-  kind: 'commit'
-  id: string
-  repo: RepoTabInfo
-  sha: string
-  /** First parent; `null` for a root commit. */
-  parent: string | null
-  path: string
-  origPath: string | null
-  subject: string
-}
-
-export interface CompareTab {
-  kind: 'compare'
-  id: string
-  /** Absolute paths of the two sides, forward slashes; the alphabetically earlier one is left. */
-  leftPath: string
-  rightPath: string
-}
-
-export interface GraphTab {
-  kind: 'graph'
-  id: string
-  repo: RepoTabInfo
-}
-
-export interface SettingsTab {
-  kind: 'settings'
-  id: string
-}
-
-export interface ShortcutsTab {
-  kind: 'shortcuts'
-  id: string
-}
-
-export type EditorTab = FileTab | CommitTab | CompareTab | GraphTab | SettingsTab | ShortcutsTab
-
-export const SETTINGS_TAB_ID = 'settings'
-export const SHORTCUTS_TAB_ID = 'shortcuts'
-
-/** Graph tabs kept open at once; the least recently used one closes to make room. */
-export const GRAPH_TAB_LIMIT = 5
 
 /** Editor navigation history depth. */
 const NAV_LIMIT = 50
@@ -128,26 +75,6 @@ export interface ScmDiffSpec {
   origPath: string | undefined
   from: DiffSource
   to: DiffSource
-}
-
-export function fileTabId(path: string): string {
-  return `file:${path}`
-}
-
-export function commitTabId(gitDir: string, sha: string, path: string): string {
-  return `commit:${gitDir}\u0000${sha}\u0000${path}`
-}
-
-export function graphTabId(gitDir: string): string {
-  return `graph:${gitDir}`
-}
-
-export function repoInfoOf(record: RepoRecord): RepoTabInfo {
-  return { gitDir: record.gitDir, repoPath: record.path, name: record.name }
-}
-
-export function baseName(path: string): string {
-  return path.slice(path.lastIndexOf('/') + 1)
 }
 
 /** Diff sources for a Source Control row; `null` for rows without a diffable file. */
@@ -311,15 +238,54 @@ export function EditorProvider({ children }: { children: ReactNode }): JSX.Eleme
   const closePromptRef = useRef(closePrompt)
   closePromptRef.current = closePrompt
   const navRef = useRef<{ entries: NavLocation[]; index: number }>({ entries: [], index: -1 })
+  const [hydratedRoot, setHydratedRoot] = useState<string | null>(null)
 
-  // Tabs, prompts and the picker die with their workspace.
+  // Switching workspaces resets the workbench, then restores that workspace's tabs.
   useEffect(() => {
     setState(INITIAL_STATE)
     setClosePrompt(null)
     setQuickOpen(false)
+    setHydratedRoot(null)
     graphOrder.current = []
     navRef.current = { entries: [], index: -1 }
-  }, [root])
+    fileActions.current.clear()
+    if (root === null) return
+    let live = true
+    const key = workspaceStateKey(root, 'editor.tabs')
+    void api.invoke('ui-state:get', { key }).then(
+      ({ value }) => {
+        if (!live) return
+        const restored = restoreEditorTabs(value, recordsRef.current, locateRepo)
+        if (restored !== null) {
+          setState({ ...restored, dirty: new Set() })
+          graphOrder.current = restored.tabs
+            .filter((tab) => tab.kind === 'graph')
+            .map((tab) => tab.repo.gitDir)
+            .reverse()
+        }
+        setHydratedRoot(root)
+      },
+      (error: unknown) => {
+        if (!live) return
+        console.error('Failed to restore editor tabs', error)
+        setHydratedRoot(root)
+      }
+    )
+    return () => {
+      live = false
+    }
+  }, [root, locateRepo])
+
+  // Persist only the active workspace's tabs after its restore attempt completes.
+  useEffect(() => {
+    if (root === null || hydratedRoot !== root) return
+    void api
+      .invoke('ui-state:set', {
+        key: workspaceStateKey(root, 'editor.tabs'),
+        value: serializeEditorTabs(state)
+      })
+      .catch((error: unknown) => console.error('Failed to persist editor tabs', error))
+  }, [state, root, hydratedRoot])
 
   const activeTab = useMemo(
     () => state.tabs.find((tab) => tab.id === state.activeId) ?? null,

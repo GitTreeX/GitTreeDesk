@@ -21,6 +21,8 @@ import { useSettings } from '../contexts/settings'
 import { useTerminal } from '../contexts/terminal'
 import { useTreeUi, type ScmActions } from '../contexts/tree'
 import { useWorkspace } from '../contexts/workspace'
+import { workspaceStateKey } from '../lib/workspace-state'
+import { useUiState } from '../use-ui-state'
 import { notify, notifyError } from '../notify'
 import { notifyServiceError } from '../lib/reporting'
 import { rowHeightFor } from '../theme'
@@ -161,6 +163,17 @@ async function invokeBatches(
   }
 }
 
+function sanitizeScmQuickFilter(stored: unknown): ScmQuickFilter | null {
+  return typeof stored === 'string' &&
+    (SCM_QUICK_FILTERS as readonly string[]).includes(stored)
+    ? (stored as ScmQuickFilter)
+    : null
+}
+
+function sanitizeScmQuery(stored: unknown): string | null {
+  return typeof stored === 'string' ? stored.slice(0, 500) : null
+}
+
 export function ScmView(): JSX.Element {
   const { t } = useTranslation()
   const { descriptor, statuses, setIgnoredChanges, focusRepos } = useWorkspace()
@@ -189,8 +202,13 @@ export function ScmView(): JSX.Element {
   const [discardRows, setDiscardRows] = useState<FlatItem[] | null>(null)
   const [scrollTarget, setScrollTarget] = useState<string | null>(null)
   const [repoScrollTarget, setRepoScrollTarget] = useState<string | null>(null)
-  const [quickFilter, setQuickFilter] = useState<ScmQuickFilter>('changes')
-  const [query, setQuery] = useState('')
+  const stateRoot = workspaceStateKey(descriptor?.root ?? '', 'scm')
+  const [quickFilter, setQuickFilter] = useUiState<ScmQuickFilter>(
+    `${stateRoot}.quickFilter`,
+    'changes',
+    sanitizeScmQuickFilter
+  )
+  const [query, setQuery] = useUiState<string>(`${stateRoot}.query`, '', sanitizeScmQuery)
   const [outgoingByRepo, setOutgoingByRepo] = useState<
     ReadonlyMap<string, OutgoingCommitsState>
   >(new Map())

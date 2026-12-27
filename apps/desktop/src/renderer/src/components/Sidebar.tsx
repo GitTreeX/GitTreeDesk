@@ -2,9 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'rea
 import { useTranslation } from 'react-i18next'
 import type { RepoRecord, RepoStatus } from '@gitreedesk/shared'
 import { isRepoArchived } from '@gitreedesk/shared'
+import { api } from '../api'
 import { useShellLayout } from '../contexts/layout'
 import { useTreeUi, type TreeViewKind } from '../contexts/tree'
 import { useWorkspace } from '../contexts/workspace'
+import { workspaceStateKey } from '../lib/workspace-state'
 import { checkoutKey } from '../tree/repos-model'
 import {
   buildScmModel,
@@ -46,19 +48,52 @@ export function ExplorerSidebar(): JSX.Element {
   const tree = useTreeUi()
   const [filter, setFilter] = useState('')
   const root = descriptor?.root ?? ''
-  const clearFilter = useCallback(() => setFilter(''), [])
+  const rootRef = useRef(root)
+  rootRef.current = root
+  const filterHydratedRef = useRef(false)
 
-  // Switching workspaces starts from a clean, unfiltered tree.
+  // Restore the tree search for each workspace; switching starts from a clean filter.
   useEffect(() => {
+    filterHydratedRef.current = false
     setFilter('')
+    if (root === '') return
+    let live = true
+    void api
+      .invoke('ui-state:get', { key: workspaceStateKey(root, 'tree.searchFilter') })
+      .then(({ value }) => {
+        if (!live) return
+        if (typeof value === 'string') setFilter(value.slice(0, 500))
+        filterHydratedRef.current = true
+      })
+      .catch((error: unknown) => {
+        if (!live) return
+        console.error('[sidebar] loading saved filter failed', error)
+        filterHydratedRef.current = true
+      })
+    return () => {
+      live = false
+    }
   }, [root])
+
+  const updateFilter = useCallback((next: string) => {
+    setFilter(next)
+    const currentRoot = rootRef.current
+    if (!filterHydratedRef.current || currentRoot === '') return
+    void api
+      .invoke('ui-state:set', {
+        key: workspaceStateKey(currentRoot, 'tree.searchFilter'),
+        value: next
+      })
+      .catch((error: unknown) => console.error('[sidebar] persisting filter failed', error))
+  }, [])
+  const clearFilter = useCallback(() => updateFilter(''), [updateFilter])
 
   if (descriptor === null) return <div className="min-h-0 flex-1 overflow-auto" />
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <TreeHeader />
-      <TreeSearchInput value={filter} onChange={setFilter} />
+      <TreeSearchInput value={filter} onChange={updateFilter} />
       {tree.view === 'explorer' ? (
         <ExplorerView key={descriptor.root} filter={filter} onClearFilter={clearFilter} />
       ) : (

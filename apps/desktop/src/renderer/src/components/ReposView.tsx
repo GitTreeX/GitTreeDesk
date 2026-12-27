@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type JSX, type Keybo
 import { useTranslation } from 'react-i18next'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { filterStatusByIgnored, type RepoRecord, type RepoStatus } from '@gitreedesk/shared'
+import { api } from '../api'
 import { isEditableTarget } from '../commands/keybinding'
 import { useOperations } from '../contexts/operations-context'
 import { useSettings } from '../contexts/settings'
@@ -9,6 +10,7 @@ import { useSubmodules } from '../contexts/submodules'
 import { HighlightText } from './HighlightText'
 import { DEFAULT_TREE_FILTERS, useTreeUi } from '../contexts/tree'
 import { useWorkspace } from '../contexts/workspace'
+import { workspaceStateKey } from '../lib/workspace-state'
 import { rowHeightFor } from '../theme'
 import { nextSelectable } from '../tree/nav'
 import { useRepoMenu } from '../use-repo-menu'
@@ -55,6 +57,59 @@ export function ReposView({
   const [cursorKey, setCursorKey] = useState<string | null>(null)
   const [menu, setMenu] = useState<{ x: number; y: number; node: RepoNode } | null>(null)
   const [selecting, setSelecting] = useState(false)
+  const reposRoot = descriptor?.root ?? ''
+  const reposRecordsRef = useRef(records)
+  reposRecordsRef.current = records
+  const reposHydratedRef = useRef(false)
+
+  // Restore collapsed repository groups and the cursor for this workspace.
+  useEffect(() => {
+    reposHydratedRef.current = false
+    setCollapsed(new Set())
+    setCursorKey(null)
+    if (reposRoot === '') return
+    let live = true
+    void api
+      .invoke('ui-state:get', { key: workspaceStateKey(reposRoot, 'repos.state') })
+      .then(({ value }) => {
+        if (!live) return
+        if (typeof value === 'object' && value !== null) {
+          const stored = value as { collapsed?: unknown; cursorKey?: unknown }
+          const paths = new Set(reposRecordsRef.current.map((record) => record.path))
+          if (Array.isArray(stored.collapsed)) {
+            setCollapsed(
+              new Set(
+                stored.collapsed.filter(
+                  (key): key is string => typeof key === 'string' && paths.has(key)
+                )
+              )
+            )
+          }
+          if (typeof stored.cursorKey === 'string' && paths.has(stored.cursorKey)) {
+            setCursorKey(stored.cursorKey)
+          }
+        }
+        reposHydratedRef.current = true
+      })
+      .catch((error: unknown) => {
+        if (!live) return
+        console.error('[repos] loading saved state failed', error)
+        reposHydratedRef.current = true
+      })
+    return () => {
+      live = false
+    }
+  }, [reposRoot])
+
+  useEffect(() => {
+    if (reposRoot === '' || !reposHydratedRef.current) return
+    void api
+      .invoke('ui-state:set', {
+        key: workspaceStateKey(reposRoot, 'repos.state'),
+        value: { collapsed: [...collapsed], cursorKey }
+      })
+      .catch((error: unknown) => console.error('[repos] persisting state failed', error))
+  }, [reposRoot, collapsed, cursorKey])
 
   const ignoredChanges = descriptor?.config.ignoredChanges
   const statusFor = useCallback(
