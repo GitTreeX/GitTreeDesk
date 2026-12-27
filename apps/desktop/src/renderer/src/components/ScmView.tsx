@@ -1690,6 +1690,7 @@ export function ScmView(): JSX.Element {
     const tone = LETTER_TONE[row.letter] ?? 'text-muted'
     const item: FlatItem = { id, section, row }
     const target = rowActionTarget(section, row)
+    const hasDir = showDir && row.dir !== ''
     return (
       <div
         key={id}
@@ -1714,10 +1715,12 @@ export function ScmView(): JSX.Element {
         }}
       >
         <span className={`w-3 shrink-0 text-center font-mono text-xs ${tone}`}>{row.letter}</span>
-        <span className="max-w-[45%] min-w-0 shrink-0 truncate text-ink">
+        <span
+          className={`min-w-0 truncate text-ink ${hasDir ? 'max-w-[45%] shrink-0' : ''}`}
+        >
           {needle !== '' ? <HighlightText text={row.name} query={needle} /> : row.name}
         </span>
-        {showDir && row.dir !== '' && (
+        {hasDir && (
           <span className="min-w-0 truncate font-mono text-xs text-muted">{row.dir}</span>
         )}
         <span className="min-w-0 flex-1" />
