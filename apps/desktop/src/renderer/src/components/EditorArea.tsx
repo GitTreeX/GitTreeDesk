@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type JSX, type MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { TabLayoutValue } from '@gitreedesk/shared'
+import type { RepoRecord, TabLayoutValue } from '@gitreedesk/shared'
 import { api } from '../api'
 import {
   tabLabel,
@@ -13,6 +13,7 @@ import {
 import { useExternalTools } from '../contexts/external-tools'
 import { useSettings } from '../contexts/settings'
 import { useTreeUi } from '../contexts/tree'
+import { useWorkspace } from '../contexts/workspace'
 import { loadMonaco } from '../editor/monaco'
 import { notifyError } from '../notify'
 import { normalizeTabLayout, resolveTheme } from '../theme'
@@ -222,6 +223,7 @@ function TabStrip({
   const editor = useEditor()
   const externalTools = useExternalTools()
   const tree = useTreeUi()
+  const workspace = useWorkspace()
   const [menu, setMenu] = useState<{ x: number; y: number; tab: EditorTab } | null>(null)
   const [renaming, setRenaming] = useState<FileTab | null>(null)
 
@@ -272,6 +274,29 @@ function TabStrip({
     return `${tab.repo.repoPath}/${tab.path}`
   }, [])
 
+  const repoForTab = useCallback(
+    (tab: EditorTab, path: string): RepoRecord | null => {
+      const records = workspace.descriptor?.records ?? []
+      if (tab.kind === 'commit' || tab.kind === 'graph') {
+        const direct = records.find((record) => record.gitDir === tab.repo.gitDir)
+        if (direct !== undefined) return direct
+      } else if (tab.kind === 'file' && tab.repo !== undefined) {
+        const direct = records.find((record) => record.gitDir === tab.repo?.gitDir)
+        if (direct !== undefined) return direct
+      }
+      // File tabs opened from outside the tree may lack RepoTabInfo; fall back to the
+      // deepest checkout containing the path.
+      let best: RepoRecord | null = null
+      for (const record of records) {
+        if (record.gitDir.length === 0) continue
+        if (path !== record.path && !path.startsWith(`${record.path}/`)) continue
+        if (best === null || record.path.length > best.path.length) best = record
+      }
+      return best
+    },
+    [workspace.descriptor]
+  )
+
   const menuItems = useCallback(
     (tab: EditorTab): ContextMenuItem[] => {
       const tabs = editor.tabs
@@ -319,15 +344,34 @@ function TabStrip({
               notifyError(error instanceof Error ? error.message : String(error))
             })
           }
-        },
+        }
+      )
+      const repo = repoForTab(tab, path)
+      fileItems.push(
+        // Keep revealing in the OS file manager apart from in-app panel locations.
+        { label: '', separator: true },
         {
           label: t('menu.revealInExplorer'),
           onSelect: () => tree.requestExplorerReveal(path)
+        },
+        {
+          label: t('menu.revealInRepos'),
+          disabled: repo === null,
+          onSelect: () => {
+            if (repo !== null) tree.requestRepoFocus(repo.path)
+          }
+        },
+        {
+          label: t('menu.revealInScm'),
+          disabled: repo === null,
+          onSelect: () => {
+            if (repo !== null) tree.requestScmReveal(path)
+          }
         }
       )
       return [...items, ...fileItems]
     },
-    [absolutePath, copyPath, editor, externalTools, t, tree, vertical, onToggleLayout]
+    [absolutePath, copyPath, editor, externalTools, repoForTab, t, tree, vertical, onToggleLayout]
   )
 
   const toggleLabel = t(vertical ? 'tabs.switchToHorizontal' : 'tabs.switchToVertical')
