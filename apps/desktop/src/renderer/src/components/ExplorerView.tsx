@@ -1033,7 +1033,7 @@ export function ExplorerView({
                 >
                   <ChevronRightIcon className={`size-3.5 ${row.expanded ? 'rotate-90' : ''}`} />
                 </button>
-                <RowIcon row={row} />
+                <RowIcon row={row} isRepo={record !== undefined || ignoredRepo} dimmed={ignoredRepo} />
                 <span
                   className={`max-w-[50%] min-w-0 shrink-0 truncate ${
                     record !== undefined || ignoredRepo ? 'font-medium' : ''
@@ -1158,12 +1158,22 @@ function ExplorerToolbar({
   )
 }
 
-function RowIcon({ row }: { row: ExplorerRow }): JSX.Element {
+function RowIcon({
+  row,
+  isRepo,
+  dimmed
+}: {
+  row: ExplorerRow
+  isRepo: boolean
+  dimmed: boolean
+}): JSX.Element {
   if (row.kind === 'symlink') return <LinkIcon className="size-4 shrink-0 text-muted" />
   return (
     <FileTypeIcon
       name={row.name}
       isDir={row.kind === 'dir'}
+      isRepo={isRepo}
+      dimmed={dimmed}
       expanded={row.expanded}
       className="size-4"
     />

@@ -24,9 +24,24 @@ const TONE: Record<FileIconKind, string> = {
   text: 'text-muted'
 }
 
+/** Plain folder silhouettes: closed and open. */
+const FOLDER_CLOSED_PATH =
+  'M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z'
+const FOLDER_OPEN_PATH =
+  'm6 14 1.45-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.55 6a2 2 0 0 1-1.94 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.93a2 2 0 0 1 1.66.9l.82 1.2a2 2 0 0 0 1.66.9H18a2 2 0 0 1 2 2v2'
+
+/** Folder outline with its bottom-right corner left open for the repository branch. */
+const REPO_FOLDER_PATH =
+  'M8.9 17H4a2 2 0 0 1-2-2V3a2 2 0 0 1 2-2h3.5a2 2 0 0 1 1.66.9l.82 1.2a2 2 0 0 0 1.66.9h7.96a2 2 0 0 1 2 2v4.4'
+const REPO_TONE = 'text-accent'
+
 export interface FileTypeIconProps {
   name: string
   isDir?: boolean
+  /** Marks a directory that is a git checkout root (repository, worktree or submodule). */
+  isRepo?: boolean
+  /** Draws the repository folder muted, e.g. for a repository excluded from discovery. */
+  dimmed?: boolean
   expanded?: boolean
   className?: string
 }
@@ -35,11 +50,14 @@ export interface FileTypeIconProps {
 export function FileTypeIcon({
   name,
   isDir = false,
+  isRepo = false,
+  dimmed = false,
   expanded = false,
   className
 }: FileTypeIconProps): JSX.Element {
   const kind = fileIconKind(name, isDir)
-  const tone = TONE[kind]
+  const repoDir = isDir && isRepo
+  const tone = repoDir ? (dimmed ? TONE.default : REPO_TONE) : TONE[kind]
   const size = className ?? 'size-4'
   const svgProps = {
     className: `${size} shrink-0 ${tone}`,
@@ -52,14 +70,26 @@ export function FileTypeIcon({
     'aria-hidden': true
   }
 
+  if (repoDir) {
+    // A git branch seated in the folder's open bottom-right corner: the folder
+    // silhouette stays readable and the branch marks it as a checkout root. The
+    // silhouette is shared by both expansion states (the chevron shows expansion).
+    return (
+      <svg {...svgProps}>
+        <path d={REPO_FOLDER_PATH} />
+        <circle cx="12.3" cy="9.45" r="1.7" />
+        <circle cx="12.3" cy="20.5" r="1.7" />
+        <circle cx="19" cy="15.7" r="1.7" />
+        <path d="M12.3 11.15v7.65" />
+        <path d="M12.3 13.2c0 2.4 3.8 3.3 5.4 1.4" />
+      </svg>
+    )
+  }
+
   if (isDir && kind === 'default') {
     return (
       <svg {...svgProps}>
-        {expanded ? (
-          <path d="m6 14 1.45-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.55 6a2 2 0 0 1-1.94 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.93a2 2 0 0 1 1.66.9l.82 1.2a2 2 0 0 0 1.66.9H18a2 2 0 0 1 2 2v2" />
-        ) : (
-          <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
-        )}
+        <path d={expanded ? FOLDER_OPEN_PATH : FOLDER_CLOSED_PATH} />
       </svg>
     )
   }
