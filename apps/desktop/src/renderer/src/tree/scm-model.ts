@@ -251,6 +251,69 @@ export function buildScmModel(options: ScmModelOptions): ScmRepoSection[] {
   return sections
 }
 
+/**
+ * Number of repository sections each quick filter would show under the same
+ * archived / ignored-change / selection / search options as {@link buildScmModel}.
+ * Used by the filter bar to show live counts without constructing every row.
+ */
+export function countScmQuickFilters(
+  options: Omit<ScmModelOptions, 'quickFilter'>
+): Record<ScmQuickFilter, number> {
+  const result: Record<ScmQuickFilter, number> = {
+    changes: 0,
+    aheadBehind: 0,
+    operation: 0,
+    all: 0
+  }
+  const needle = (options.query ?? '').trim().toLowerCase()
+  const onlySelected = options.onlySelected
+
+  for (const record of options.records) {
+    if (options.isArchived?.(record) === true) continue
+    const raw = options.statusFor(record)
+    if (raw === null) continue
+    const ignored = options.ignoredFor?.(record) ?? []
+    const status = ignored.length > 0 ? filterStatusByIgnored(raw, ignored) : raw
+    if (needle.length > 0 && !matchesScmQuery(record, status, needle)) continue
+
+    const counts: Record<ScmGroup, number> = {
+      conflicts: status.conflicted.length,
+      staged: status.staged.length,
+      unstaged: status.unstaged.length,
+      untracked: status.untracked.length
+    }
+    const total = counts.conflicts + counts.staged + counts.unstaged + counts.untracked
+    const pinned = status.operation !== 'none' || status.head.detached
+    const hasOutgoing = status.upstream !== null && status.upstream.ahead > 0
+    const selected = options.isSelected(checkoutKey(record))
+    const visibleGroups =
+      (options.groups.conflicts && counts.conflicts > 0) ||
+      (options.groups.staged && counts.staged > 0) ||
+      (options.groups.unstaged && counts.unstaged > 0) ||
+      (options.groups.untracked && counts.untracked > 0)
+
+    if (
+      pinned ||
+      ((total > 0 || hasOutgoing) &&
+        (!onlySelected || selected) &&
+        (visibleGroups || hasOutgoing))
+    ) {
+      result.changes += 1
+    }
+    if (
+      status.upstream !== null &&
+      status.upstream.ahead + status.upstream.behind > 0 &&
+      (!onlySelected || selected)
+    ) {
+      result.aheadBehind += 1
+    }
+    if (pinned && (!onlySelected || selected)) result.operation += 1
+    if (!onlySelected || selected) result.all += 1
+  }
+
+  return result
+}
+
 /** One ignored pattern and whatever changes it currently covers (empty when stale). */
 export interface IgnoredChangeEntry {
   pattern: string

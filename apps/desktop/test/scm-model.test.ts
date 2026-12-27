@@ -3,6 +3,7 @@ import type { RepoRecord, RepoStatus } from '@gitreedesk/shared'
 import {
   buildIgnoredModel,
   buildScmModel,
+  countScmQuickFilters,
   DEFAULT_SCM_GROUPS,
   groupCollapseKey,
   repoCollapseKey,
@@ -414,5 +415,58 @@ describe('buildScmModel quick filters and query', () => {
       })
     )
     expect(model).toEqual([])
+  })
+})
+
+describe('countScmQuickFilters', () => {
+  it('matches the section count each quick filter would build', () => {
+    const dirty = record({ path: '/ws/app' })
+    const ahead = record({ path: '/ws/backend' })
+    const clean = record({ path: '/ws/lib' })
+    const operating = record({ path: '/ws/ops' })
+    const statuses = new Map<string, RepoStatus>([
+      [
+        dirty.gitDir,
+        status({ staged: [{ path: 'src/app.ts', kind: 'modified' }] })
+      ],
+      [
+        ahead.gitDir,
+        status({
+          upstream: { ref: 'origin/main', ahead: 2, behind: 1 },
+          unstaged: [{ path: 'src/server.ts', kind: 'modified' }]
+        })
+      ],
+      [clean.gitDir, status()],
+      [
+        operating.gitDir,
+        status({ operation: 'rebase', head: { ref: 'main', sha: 'b'.repeat(40), detached: true, unborn: false } })
+      ]
+    ])
+    const base: Omit<ScmModelOptions, 'quickFilter'> = {
+      records: [dirty, ahead, clean, operating],
+      statusFor: (target) => statuses.get(target.gitDir) ?? null,
+      isSelected: () => true,
+      onlySelected: false,
+      groups: DEFAULT_SCM_GROUPS
+    }
+
+    const counts = countScmQuickFilters(base)
+    for (const filter of ['changes', 'aheadBehind', 'operation', 'all'] as const) {
+      expect(counts[filter]).toBe(buildScmModel({ ...base, quickFilter: filter }).length)
+    }
+    expect(counts).toEqual({ changes: 3, aheadBehind: 1, operation: 1, all: 4 })
+
+    const scoped = countScmQuickFilters({
+      ...base,
+      onlySelected: true,
+      isSelected: (key) => key !== dirty.gitDir
+    })
+    expect(scoped).toEqual({ changes: 2, aheadBehind: 1, operation: 1, all: 3 })
+
+    const ignored = countScmQuickFilters({ ...base, ignoredFor: (target) => (target === dirty ? ['src/app.ts'] : []) })
+    expect(ignored.changes).toBe(2)
+
+    const searched = countScmQuickFilters({ ...base, query: 'lib' })
+    expect(searched).toEqual({ changes: 0, aheadBehind: 0, operation: 0, all: 1 })
   })
 })

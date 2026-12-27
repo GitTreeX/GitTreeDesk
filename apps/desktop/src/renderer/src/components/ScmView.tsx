@@ -27,6 +27,7 @@ import { rowHeightFor } from '../theme'
 import { checkoutKey, recordForPath } from '../tree/repos-model'
 import {
   buildScmModel,
+  countScmQuickFilters,
   DEFAULT_SCM_GROUPS,
   groupCollapseKey,
   repoCollapseKey,
@@ -231,6 +232,31 @@ export function ScmView(): JSX.Element {
       ignoredPatternsFor,
       isArchived,
       quickFilter,
+      query
+    ]
+  )
+
+  // Counts for every quick filter under the same scope/search/ignored-change rules.
+  const filterCounts = useMemo(
+    () =>
+      countScmQuickFilters({
+        records,
+        statusFor,
+        isSelected: tree.isScmSelected,
+        onlySelected: tree.scmOnlySelected,
+        groups: tree.scmGroups,
+        ignoredFor: ignoredPatternsFor,
+        isArchived,
+        query
+      }),
+    [
+      records,
+      statusFor,
+      tree.isScmSelected,
+      tree.scmOnlySelected,
+      tree.scmGroups,
+      ignoredPatternsFor,
+      isArchived,
       query
     ]
   )
@@ -912,6 +938,9 @@ export function ScmView(): JSX.Element {
               onClick={() => setQuickFilter(filter)}
             >
               {t(`scm.quickFilter.${filter}`)}
+              <span className="ml-1 inline-block min-w-[1.25em] rounded bg-ink/5 px-1 text-center text-[10px] tabular-nums opacity-70">
+                {filterCounts[filter]}
+              </span>
             </button>
           ))}
         </div>
