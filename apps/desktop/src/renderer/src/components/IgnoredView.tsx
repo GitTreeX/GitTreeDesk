@@ -74,6 +74,10 @@ function targetOf(entry: IgnoredChangeEntry): IgnoredTarget {
   return { kind: 'rule', name: entry.pattern, normalized }
 }
 
+function ignoredEntryKey(sectionKey: string, pattern: string): string {
+  return `ignored-entry:${sectionKey}\u0000${pattern}`
+}
+
 function GroupTag({ group }: { group: ScmGroup }): JSX.Element {
   const { t } = useTranslation()
   return (
@@ -94,6 +98,8 @@ export function IgnoredView(): JSX.Element {
   const editor = useEditor()
   const records = descriptor?.records ?? NO_RECORDS
   const [collapsedKeys, setCollapsedKeys] = useState<ReadonlySet<string>>(new Set())
+  // Ignored folders and rules start collapsed; the set records which ones were opened.
+  const [expandedEntries, setExpandedEntries] = useState<ReadonlySet<string>>(new Set())
 
   const statusFor = useCallback(
     (record: RepoRecord): RepoStatus | null => statuses.get(record.gitDir)?.status ?? null,
@@ -131,6 +137,15 @@ export function IgnoredView(): JSX.Element {
 
   const toggleCollapsed = useCallback((key: string): void => {
     setCollapsedKeys((current) => {
+      const next = new Set(current)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+  }, [])
+
+  const toggleExpanded = useCallback((key: string): void => {
+    setExpandedEntries((current) => {
       const next = new Set(current)
       if (next.has(key)) next.delete(key)
       else next.add(key)
@@ -202,17 +217,22 @@ export function IgnoredView(): JSX.Element {
                 )}
               </div>
               <div className="my-1 ml-1.5 border-l-2 border-ink/10">
-                {section.entries.map((entry) => (
-                  <IgnoredEntry
-                    key={entry.pattern}
-                    sectionKey={section.key}
-                    entry={entry}
-                    collapsedKeys={collapsedKeys}
-                    onToggle={toggleCollapsed}
-                    onRestore={() => restore(section.record, entry.pattern)}
-                    onPreview={(row) => preview(section.record, row)}
-                  />
-                ))}
+                {section.entries.map((entry) => {
+                  const entryKey = ignoredEntryKey(section.key, entry.pattern)
+                  return (
+                    <IgnoredEntry
+                      key={entry.pattern}
+                      sectionKey={section.key}
+                      entry={entry}
+                      expanded={expandedEntries.has(entryKey)}
+                      collapsedKeys={collapsedKeys}
+                      onToggleExpanded={() => toggleExpanded(entryKey)}
+                      onToggleDir={toggleCollapsed}
+                      onRestore={() => restore(section.record, entry.pattern)}
+                      onPreview={(row) => preview(section.record, row)}
+                    />
+                  )
+                })}
               </div>
             </section>
           )
@@ -225,21 +245,24 @@ export function IgnoredView(): JSX.Element {
 function IgnoredEntry({
   sectionKey,
   entry,
+  expanded,
   collapsedKeys,
-  onToggle,
+  onToggleExpanded,
+  onToggleDir,
   onRestore,
   onPreview
 }: {
   sectionKey: string
   entry: IgnoredChangeEntry
+  expanded: boolean
   collapsedKeys: ReadonlySet<string>
-  onToggle: (key: string) => void
+  onToggleExpanded: () => void
+  onToggleDir: (key: string) => void
   onRestore: () => void
   onPreview: (row: ScmRow) => void
 }): JSX.Element {
   const { t } = useTranslation()
   const target = targetOf(entry)
-  const entryKey = `ignored-entry:${sectionKey}\u0000${entry.pattern}`
 
   // A folder entry already names the folder; list its contents relative to it.
   const contentRows =
@@ -253,8 +276,9 @@ function IgnoredEntry({
     ...(target.kind === 'dir' ? { rootDir: target.normalized } : {})
   })
   const collapsible = target.kind !== 'file' && nodes.length > 0
-  const collapsed = collapsible && collapsedKeys.has(entryKey)
+  const collapsed = collapsible && !expanded
   const fileRow = target.kind === 'file' ? entry.rows[0] : undefined
+  const showChildren = target.kind !== 'file' && !collapsed && nodes.length > 0
   const count = entry.rows.length
 
   const restoreButton = (always: boolean): JSX.Element => (
@@ -305,7 +329,7 @@ function IgnoredEntry({
           collapsible ? '' : 'pl-2'
         }`}
         onClick={() => {
-          if (collapsible) onToggle(entryKey)
+          if (collapsible) onToggleExpanded()
         }}
       >
         {collapsible && (
@@ -356,7 +380,7 @@ function IgnoredEntry({
   return (
     <div className="border-b border-line/50 last:border-b-0">
       {header}
-      {!collapsed && nodes.length > 0 && (
+      {showChildren && (
         <div className="ml-3 border-l border-line/70">
           {nodes.map((node) =>
             node.kind === 'dir' ? (
@@ -364,7 +388,7 @@ function IgnoredEntry({
                 key={node.key}
                 node={node}
                 collapsedKeys={collapsedKeys}
-                onToggle={onToggle}
+                onToggle={onToggleDir}
               />
             ) : (
               <IgnoredFileRow
