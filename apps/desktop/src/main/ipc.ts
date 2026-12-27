@@ -182,6 +182,7 @@ function createHandlers(
 ): InvokeHandlers {
   return {
     'workspace:open': (request) => service.open(request.root),
+    'workspace:restore': () => service.restoreLast(),
     'workspace:close': () => service.close(),
     'workspace:recent': () => ({ workspaces: service.recent() }),
     'workspace:rescan': (request) => service.rescan(request.dirs, request.raiseBudget === true),

@@ -75,6 +75,11 @@ export interface WorkspaceFocusReposRequest {
   gitDirs: string[]
 }
 
+export interface WorkspaceRestoreResponse {
+  /** The attached or reopened workspace, or null when there is nothing to restore. */
+  descriptor: WorkspaceDescriptor | null
+}
+
 export interface WorkspaceSetIgnoredChangesRequest {
   /** Checkout relPath (workspace-relative POSIX; `''` for the root checkout). */
   repo: string
@@ -1354,6 +1359,7 @@ export interface AppCommandEvent {
 
 export interface InvokeMap {
   'workspace:open': { request: WorkspaceOpenRequest; response: WorkspaceDescriptor }
+  'workspace:restore': { request: undefined; response: WorkspaceRestoreResponse }
   'workspace:close': { request: undefined; response: null }
   'workspace:recent': { request: undefined; response: { workspaces: RecentWorkspace[] } }
   'workspace:rescan': { request: WorkspaceRescanRequest; response: null }
@@ -1535,6 +1541,7 @@ export type InvokeHandlers = { [K in InvokeChannel]: InvokeHandler<K> }
 
 export const INVOKE_CHANNELS = [
   'workspace:open',
+  'workspace:restore',
   'workspace:close',
   'workspace:recent',
   'workspace:rescan',

@@ -46,6 +46,7 @@ const revSideComplete = (side: { kind: string; rev?: string }): boolean =>
  */
 export const invokeSchemas = {
   'workspace:open': z.object({ root: pathString }),
+  'workspace:restore': z.undefined(),
   'workspace:close': z.undefined(),
   'workspace:recent': z.undefined(),
   'workspace:rescan': z.object({

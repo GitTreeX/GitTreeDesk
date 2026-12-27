@@ -141,6 +141,7 @@ import type {
   UndoHint,
   WorkspaceConfig,
   WorkspaceDescriptor,
+  WorkspaceRestoreResponse,
   WorkspaceIgnoredChanges,
   WorkspaceListFilesResponse,
   WorkspaceSetIgnoredChangesRequest,
@@ -312,6 +313,8 @@ async function realPathPosix(path: string): Promise<string> {
 }
 
 const RECENT_LIMIT = 10
+/** Persisted so a reloaded window or restarted app can reopen the last workspace. */
+const LAST_WORKSPACE_KEY = 'session.workspaceRoot'
 /** Grace period before a cache-seeded workspace runs its background validation scan. */
 const BACKGROUND_VALIDATION_DELAY_MS = 700
 
@@ -556,6 +559,7 @@ export class WorkspaceService {
 
     const row = this.#workspaces.upsert(session.root, { name: session.config.name ?? basename(session.root) })
     this.#workspaceId = row.id
+    this.#uiState.set(LAST_WORKSPACE_KEY, session.root)
     this.#syncRows(session.registry.all)
     this.#stats = result.stats
     this.#issues = [...result.issues]
@@ -645,8 +649,30 @@ export class WorkspaceService {
     }
   }
 
+  /**
+   * Reattaches the renderer to the live workspace after a page reload, or reopens the
+   * last workspace kept across app restarts. An explicit {@link close} clears the saved
+   * root, so closing a folder on purpose still lands on the welcome screen next launch.
+   */
+async restoreLast(): Promise<WorkspaceRestoreResponse> {
+    this.#assertLive()
+    if (this.#session !== null) return { descriptor: this.#descriptor() }
+    const stored = this.#uiState.get(LAST_WORKSPACE_KEY)
+    if (typeof stored !== 'string' || stored.length === 0) return { descriptor: null }
+    try {
+      return { descriptor: await this.open(stored) }
+    } catch (error) {
+      if (error instanceof ServiceError && error.code === 'workspace-missing') {
+        this.#uiState.delete(LAST_WORKSPACE_KEY)
+        return { descriptor: null }
+      }
+      throw error
+    }
+  }
+
   async close(): Promise<null> {
     this.#assertLive()
+    this.#uiState.delete(LAST_WORKSPACE_KEY)
     await this.#closeSession()
     return null
   }

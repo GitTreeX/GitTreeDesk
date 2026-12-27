@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type DragEvent, type JSX } from 'react'
+import { useTranslation } from 'react-i18next'
 import { isRepoArchived, type RepoRecord } from '@gitreedesk/shared'
 import { api } from './api'
 import { createBuiltinCommands, type BuiltinContext } from './commands/builtin'
@@ -77,6 +78,7 @@ export function App({ initialSettings }: { initialSettings: InitialSettings }): 
 }
 
 function AppRoot(): JSX.Element {
+  const { t } = useTranslation()
   const settings = useSettings()
   const workspace = useWorkspace()
   const tree = useTreeUi()
@@ -383,7 +385,11 @@ function AppRoot(): JSX.Element {
       onDragLeave={onDragLeave}
       onDrop={onDrop}
     >
-      {descriptor === null ? (
+      {workspace.restoring ? (
+        <div className="flex min-h-0 flex-1 items-center justify-center text-sm text-muted">
+          {t('welcome.restoring')}
+        </div>
+      ) : descriptor === null ? (
         <WelcomeView />
       ) : (
         <>

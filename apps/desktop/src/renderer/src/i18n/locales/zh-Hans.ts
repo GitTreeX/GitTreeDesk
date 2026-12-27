@@ -8,7 +8,8 @@ export const zhHansResource: TranslationResource = {
     recents: '最近的工作区',
     noRecents: '暂无最近的工作区',
     removeFromList: '从列表中移除',
-    opening: '正在打开…'
+    opening: '正在打开…',
+    restoring: '正在恢复工作区…'
   },
   view: {
     explorer: '资源管理器',

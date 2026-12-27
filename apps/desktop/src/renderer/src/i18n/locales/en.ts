@@ -6,7 +6,8 @@ const en = {
     recents: 'Recent workspaces',
     noRecents: 'No recent workspaces yet',
     removeFromList: 'Remove from list',
-    opening: 'Opening…'
+    opening: 'Opening…',
+    restoring: 'Restoring workspace…'
   },
   view: {
     explorer: 'Explorer',

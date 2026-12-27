@@ -30,6 +30,8 @@ interface WorkspaceContextValue {
   statuses: ReadonlyMap<string, RepoStatusSnapshot>
   degraded: readonly DegradedEntry[]
   opening: boolean
+  /** True while the initial automatic session restore is still resolving. */
+  restoring: boolean
   refreshing: boolean
   lastError: string | null
   open: (root: string) => Promise<void>
@@ -88,10 +90,12 @@ export function WorkspaceProvider({ children }: { children: ReactNode }): JSX.El
   const [statuses, setStatuses] = useState<ReadonlyMap<string, RepoStatusSnapshot>>(EMPTY_STATUSES)
   const [degraded, setDegraded] = useState<readonly DegradedEntry[]>([])
   const [opening, setOpening] = useState(false)
+  const [restoring, setRestoring] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [lastError, setLastError] = useState<string | null>(null)
   const rootRef = useRef<string | null>(null)
   const reportedFocusRef = useRef<Set<string>>(new Set())
+  const restoreRequestRef = useRef<Promise<{ descriptor: WorkspaceDescriptor | null }> | null>(null)
 
   const applyDescriptor = useCallback((next: WorkspaceDescriptor) => {
     rootRef.current = next.root
@@ -100,6 +104,33 @@ export function WorkspaceProvider({ children }: { children: ReactNode }): JSX.El
     setStatuses(new Map(next.statuses.map((snapshot) => [snapshot.gitDir, snapshot])))
     setDegraded([])
   }, [])
+
+  // Reattach to the main process workspace on reload, or reopen the last one after a
+// main-process restart. The request promise is shared so StrictMode's double effect
+// does not issue two restores.
+  useEffect(() => {
+    let active = true
+    let request = restoreRequestRef.current
+    if (request === null) {
+      request = api.invoke('workspace:restore')
+      restoreRequestRef.current = request
+    }
+    void request.then(
+      (result) => {
+        if (!active) return
+        if (result.descriptor !== null) applyDescriptor(result.descriptor)
+        setRestoring(false)
+      },
+      (error: unknown) => {
+        if (!active) return
+        setLastError(errorMessage(error))
+        setRestoring(false)
+      }
+    )
+    return () => {
+      active = false
+    }
+  }, [applyDescriptor])
 
   const focusRepos = useCallback((gitDirs: readonly string[]) => {
     if (rootRef.current === null) return
@@ -258,6 +289,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }): JSX.El
       opening,
       refreshing,
       lastError,
+      restoring,
       open,
       close,
       refresh,
@@ -273,6 +305,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }): JSX.El
       statuses,
       degraded,
       opening,
+      restoring,
       refreshing,
       lastError,
       open,
