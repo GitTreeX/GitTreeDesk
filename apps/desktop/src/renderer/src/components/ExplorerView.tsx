@@ -150,6 +150,8 @@ export function ExplorerView({
   const [found, setFound] = useState<FoundEntries | null>(null)
   const [searchPending, setSearchPending] = useState(false)
   const [searchCollapsed, setSearchCollapsed] = useState<ReadonlySet<string>>(new Set())
+  const [ignoredCheckouts, setIgnoredCheckouts] = useState<ReadonlySet<string>>(new Set())
+  const ignoredProbeRef = useRef<Set<string>>(new Set())
   const explorerHydratedRef = useRef(false)
 
   const query = filter.trim()
@@ -179,6 +181,36 @@ export function ExplorerView({
   const rows = searchActive ? filteredRows : normalRows
   rowsRef.current = rows
   const searchTruncated = searchActive && found !== null && found.query === query && found.truncated
+
+  // Ignored checkouts leave discovery, so their record is gone. Probe the `.git`
+  // marker on disk to tell an ignored repository from an ignored plain folder.
+  useEffect(() => {
+    ignoredProbeRef.current = new Set()
+    setIgnoredCheckouts(new Set())
+  }, [root, repoStates.ignoredPatterns])
+
+  useEffect(() => {
+    if (root === '') return
+    for (const row of rows) {
+      if (row.kind !== 'dir' || ignoredProbeRef.current.has(row.path)) continue
+      const relPath = row.path.startsWith(`${root}/`) ? row.path.slice(root.length + 1) : row.path
+      if (!repoStates.isIgnoredPath(relPath)) continue
+      const checkoutPath = row.path
+      ignoredProbeRef.current.add(checkoutPath)
+      void api
+        .invoke('fs:stat', { path: `${checkoutPath}/.git` })
+        .then(({ exists }) => {
+          if (!exists) return
+          setIgnoredCheckouts((current) => {
+            if (current.has(checkoutPath)) return current
+            const next = new Set(current)
+            next.add(checkoutPath)
+            return next
+          })
+        })
+        .catch(() => undefined)
+    }
+  }, [rows, root, repoStates])
 
   // Deep matches under folders that were never expanded are looked up on disk
   // after a short pause in typing; results carry their query so late replies for
@@ -783,19 +815,20 @@ export function ExplorerView({
     const target = row.kind === 'dir' ? row.path : (parentOf(row.path) ?? root)
     const repo = repoForPath(row.path)
     const relPath = row.path.startsWith(`${root}/`) ? row.path.slice(root.length + 1) : row.path
-    const ignoredRepo = row.kind === 'dir' && repoStates.isIgnoredPath(relPath)
+    const ignoredPath = row.kind === 'dir' && repoStates.isIgnoredPath(relPath)
+    const ignoredCheckout = ignoredPath && ignoredCheckouts.has(row.path)
     const isRepoRoot = repo !== null && repo.path === row.path
     const items: ContextMenuItem[] = []
-    if (ignoredRepo) {
+    if (ignoredPath) {
       // The ignored folder or checkout is filtered out of discovery, so `repoForPath`
       // can only resolve an outer repository here; keep this folder's menu scoped to its state.
       items.push(
         {
-          label: t('menu.ignoreDirIgnored'),
+          label: t(ignoredCheckout ? 'menu.ignoreRepoIgnored' : 'menu.ignoreDirIgnored'),
           disabled: true
         },
         {
-          label: t('menu.unignoreDir'),
+          label: t(ignoredCheckout ? 'menu.unignoreRepo' : 'menu.unignoreDir'),
           onSelect: () => void repoStates.unignorePath(relPath, row.name)
         }
       )
@@ -999,7 +1032,8 @@ export function ExplorerView({
             const record = recordByPath.get(row.path)
             const status = record === undefined ? null : statusForDisplay(record)
             const relPath = row.path.startsWith(`${root}/`) ? row.path.slice(root.length + 1) : row.path
-            const ignoredRepo = row.kind === 'dir' && repoStates.isIgnoredPath(relPath)
+            const ignoredPath = row.kind === 'dir' && repoStates.isIgnoredPath(relPath)
+            const ignoredCheckout = ignoredPath && ignoredCheckouts.has(row.path)
             const isCursor = item.index === cursorIndex
             const isCompareBase = compareBase === row.path
             return (
@@ -1047,11 +1081,11 @@ export function ExplorerView({
                 >
                   <ChevronRightIcon className={`size-3.5 ${row.expanded ? 'rotate-90' : ''}`} />
                 </button>
-                <RowIcon row={row} isRepo={record !== undefined || ignoredRepo} dimmed={ignoredRepo} />
+                <RowIcon row={row} isRepo={record !== undefined || ignoredCheckout} dimmed={ignoredCheckout} />
                 <span
                   className={`max-w-[50%] min-w-0 shrink-0 truncate ${
-                    record !== undefined || ignoredRepo ? 'font-medium' : ''
-                  } ${ignoredRepo ? 'text-muted' : 'text-ink'}`}
+                    record !== undefined || ignoredCheckout ? 'font-medium' : ''
+                  } ${ignoredPath ? 'text-muted' : 'text-ink'}`}
                 >
                   {searchActive ? <HighlightText text={row.name} query={query} /> : row.name}
                 </span>
