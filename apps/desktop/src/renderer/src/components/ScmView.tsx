@@ -596,10 +596,11 @@ export function ScmView(): JSX.Element {
     [tree]
   )
 
-  const selectSingle = (id: string): void => {
+  const selectSingle = (id: string, sync = true): void => {
     setCursorId(id)
     anchorRef.current = id
     setSelected(new Set([id]))
+    if (!sync) return
     const item = items.find((entry) => entry.id === id)
     if (item !== undefined) syncExplorer(item)
   }
@@ -1456,7 +1457,8 @@ export function ScmView(): JSX.Element {
         onDoubleClick={() => openDiff(item, false)}
         onContextMenu={(event) => {
           event.preventDefault()
-          if (!selected.has(id)) selectSingle(id)
+          // Right-click selects the row for the menu without steering the Explorer view.
+          if (!selected.has(id)) selectSingle(id, false)
           setMenu({ kind: 'row', x: event.clientX, y: event.clientY, item })
         }}
       >

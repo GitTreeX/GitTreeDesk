@@ -299,6 +299,7 @@ export function ReposView({
   }
 
   const onRowMouseDown = (event: MouseEvent<HTMLDivElement>, node: RepoNode): void => {
+    if (event.button !== 0) return
     const key = node.key
     if (event.ctrlKey || event.metaKey) {
       setSelected((current) => {
