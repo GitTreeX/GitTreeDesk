@@ -227,7 +227,7 @@ describe('buildReposTree', () => {
     expect(summarize(buildReposTree([clean, dirtyMain, dirtyWorktree, synced], {
       ...options,
       filters: { ...NO_FILTERS, dirty: true }
-    }))).toEqual(['dirty', '  dirty_feat'])
+    }))).toEqual(['dirty'])
 
     expect(summarize(buildReposTree([clean, dirtyMain, dirtyWorktree, synced], {
       ...options,
@@ -242,7 +242,47 @@ describe('buildReposTree', () => {
     expect(summarize(buildReposTree([clean, dirtyMain, dirtyWorktree, synced], {
       ...options,
       filters: { dirty: true, aheadBehind: false, worktrees: true, scope: 'all' }
-    }))).toEqual(['dirty', '  dirty_feat'])
+    }))).toEqual(['dirty'])
+  })
+
+  it('applies the state filters to children nested inside a matched parent', () => {
+    const root = record({ path: '/ws/towerta', name: 'towerta' })
+    const cleanChild = record({ path: '/ws/towerta/clean', parentId: root.id })
+    const dirtyChild = record({ path: '/ws/towerta/dirty', parentId: root.id })
+    const syncedChild = record({ path: '/ws/towerta/synced', parentId: root.id })
+    const worktreeChild = record({
+      path: '/ws/towerta/__worktree__/feat',
+      name: 'feat',
+      id: cleanChild.id,
+      parentId: cleanChild.id,
+      kind: 'worktree'
+    })
+    const statuses = new Map<string, RepoStatus>([
+      [root.gitDir, status({ unstaged: [{ path: 'README.md', kind: 'modified' }] })],
+      [cleanChild.gitDir, status()],
+      [dirtyChild.gitDir, status({ untracked: ['a.ts'] })],
+      [syncedChild.gitDir, status({ upstream: { ref: 'origin/main', ahead: 1, behind: 0 } })]
+    ])
+    const records = [root, cleanChild, dirtyChild, syncedChild, worktreeChild]
+    const options = {
+      ...baseOptions,
+      statusFor: (candidate: RepoRecord) => statuses.get(candidate.gitDir) ?? null
+    }
+
+    expect(summarize(buildReposTree(records, {
+      ...options,
+      filters: { ...NO_FILTERS, dirty: true }
+    }))).toEqual(['towerta', '  dirty'])
+
+    expect(summarize(buildReposTree(records, {
+      ...options,
+      filters: { ...NO_FILTERS, aheadBehind: true }
+    }))).toEqual(['towerta', '  synced'])
+
+    expect(summarize(buildReposTree(records, {
+      ...options,
+      filters: { ...NO_FILTERS, worktrees: true }
+    }))).toEqual(['towerta', '  clean', '    feat'])
   })
 
   it('filters by active and disabled repositories', () => {

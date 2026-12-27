@@ -297,26 +297,27 @@ function pushRepoRow(
   if (!isVisibleRecord(record, options)) return
   const needle = filterNeedle(options)
   const searching = needle.length > 0
-  const children = (childrenOf.get(record.path) ?? []).filter(
-    (child) =>
-      isVisibleRecord(child, options) &&
-      matchesScope(child, options) &&
-      (!searching ||
-        subtreeHas(
-          child,
-          childrenOf,
-          options,
-          (candidate) => isVisibleRecord(candidate, options) && matchesQuery(candidate, needle)
-        ))
+  const filtering = hasActiveFilters(options.filters) || searching
+  // Children obey the same query and filters as top-level checkouts; otherwise a
+  // matched parent (for example a workspace root that contains every repository)
+  // would reveal all of its clean children.
+  const children = (childrenOf.get(record.path) ?? []).filter((child) =>
+    matchesTree(child, childrenOf, options)
   )
   const allPending = options.pendingSubmodules?.get(record.path) ?? []
-  const pending = searching
-    ? allPending.filter((item) => matchesQueryPath(item, needle))
-    : allPending
+  // Uninitialized submodule placeholders have no status or worktree, so the
+  // repository-state filters cannot match them.
+  const pendingFiltered =
+    options.filters.dirty || options.filters.aheadBehind || options.filters.worktrees
+  const pending = pendingFiltered
+    ? []
+    : searching
+      ? allPending.filter((item) => matchesQueryPath(item, needle))
+      : allPending
   const hasMore = children.length > 0 || pending.length > 0
   // While filtering, matched repositories expand so their matches are visible.
   const expanded =
-    options.expanded === null || options.expanded.has(record.path) || (searching && hasMore)
+    options.expanded === null || options.expanded.has(record.path) || (filtering && hasMore)
 
   rows.push({
     type: 'repo',
