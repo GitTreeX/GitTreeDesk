@@ -315,6 +315,8 @@ async function realPathPosix(path: string): Promise<string> {
 const RECENT_LIMIT = 10
 /** Persisted so a reloaded window or restarted app can reopen the last workspace. */
 const LAST_WORKSPACE_KEY = 'session.workspaceRoot'
+/** Main-process bookkeeping kept in `ui_state` but hidden from renderer-facing key listings. */
+const INTERNAL_UI_STATE_PREFIX = 'session.'
 /** Grace period before a cache-seeded workspace runs its background validation scan. */
 const BACKGROUND_VALIDATION_DELAY_MS = 700
 
@@ -3045,7 +3047,10 @@ async restoreLast(): Promise<WorkspaceRestoreResponse> {
 
   uiStateKeys(prefix?: string): { keys: string[] } {
     this.#assertLive()
-    return { keys: this.#uiState.keys(prefix) }
+    const keys = this.#uiState
+      .keys(prefix)
+      .filter((key) => !key.startsWith(INTERNAL_UI_STATE_PREFIX))
+    return { keys }
   }
 
   uiStateDelete(key: string): null {
