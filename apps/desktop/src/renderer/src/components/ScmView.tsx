@@ -522,6 +522,11 @@ export function ScmView(): JSX.Element {
     void invokeBatches([{ record: section.record, paths: new Set(paths) }], 'git:unstage')
   }, [])
 
+  const runStagePaths = useCallback((section: ScmRepoSection, paths: readonly string[]): void => {
+    if (paths.length === 0) return
+    void invokeBatches([{ record: section.record, paths: new Set(paths) }], 'git:stage')
+  }, [])
+
   const runDiscard = useCallback((picked: readonly FlatItem[]): void => {
     void (async () => {
       const tracked = picked.filter((item) => item.row.group === 'unstaged')
@@ -1445,7 +1450,7 @@ export function ScmView(): JSX.Element {
                         {!groupCollapsed &&
                           nodes.map((node) =>
                             node.kind === 'dir'
-                              ? renderDir(section, node)
+                              ? renderDir(section, node, block)
                               : renderRow(section, node.row, node.depth, tree.scmLayout !== 'tree')
                           )}
                         {!groupCollapsed && block.hidden > 0 && (
@@ -1519,15 +1524,28 @@ export function ScmView(): JSX.Element {
 
   function renderDir(
     section: ScmRepoSection,
-    node: Extract<ScmFileNode, { kind: 'dir' }>
+    node: Extract<ScmFileNode, { kind: 'dir' }>,
+    block: ScmGroupBlock
   ): JSX.Element {
+    const prefix = `${node.path}/`
+    const paths = new Set(
+      block.rows.filter((row) => row.path.startsWith(prefix)).map((row) => row.path)
+    )
+    if (block.group === 'untracked') {
+      const repoPrefix = `${section.record.gitDir}\0`
+      for (const [key, children] of untrackedChildren) {
+        if (!key.startsWith(repoPrefix)) continue
+        for (const child of children) if (child.startsWith(prefix)) paths.add(child)
+      }
+    }
+    const canStage = block.group === 'unstaged' || block.group === 'untracked'
     return (
       <div
         key={node.key}
         role="treeitem"
         aria-expanded={!node.collapsed}
         title={t('scm.toggleDir')}
-        className="flex cursor-default items-center gap-1.5 pr-1 text-sm text-muted select-none hover:bg-ink/5"
+        className="group/row flex cursor-default items-center gap-1.5 pr-1 text-sm text-muted select-none hover:bg-ink/5"
         style={{ height: rowHeight, paddingLeft: 12 + node.depth * 14 }}
         onMouseDown={(event) => {
           if (event.button !== 0) return
@@ -1546,6 +1564,16 @@ export function ScmView(): JSX.Element {
         <span className="shrink-0 rounded-full bg-ink/10 px-1.5 text-[11px] leading-4 text-muted tabular-nums">
           {node.count}
         </span>
+        <span className="min-w-0 flex-1" />
+        {canStage && (
+          <span className="hidden shrink-0 items-center gap-0.5 group-hover/row:flex group-focus-within/row:flex">
+            <RowButton
+              label={t('scm.stageDir')}
+              onClick={() => runStagePaths(section, [...paths])}
+              icon={<PlusIcon className="size-3.5" />}
+            />
+          </span>
+        )}
       </div>
     )
   }

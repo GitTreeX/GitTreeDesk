@@ -372,6 +372,7 @@ export const zhHansResource: TranslationResource = {
     stageAll: '暂存全部更改',
     unstageAll: '取消暂存全部更改',
     stageGroup: '批量加入暂存区',
+    stageDir: '暂存此目录中的所有更改',
     unstageGroup: '批量移出暂存区',
     collapseAll: '全部折叠',
     expandAll: '全部展开',

@@ -371,6 +371,7 @@ const en = {
     stageAll: 'Stage All Changes',
     unstageAll: 'Unstage All Changes',
     stageGroup: 'Stage all in group',
+    stageDir: 'Stage all changes in this folder',
     unstageGroup: 'Unstage all in group',
     collapseAll: 'Collapse All',
     expandAll: 'Expand All',
