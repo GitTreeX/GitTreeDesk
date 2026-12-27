@@ -352,6 +352,10 @@ export class TerminalService {
     const title = request.title.trim()
     if (title.length === 0) return null
     entry.info = { ...entry.info, title }
+    const numbered = /^Terminal (\d+)$/.exec(title)
+    if (numbered !== null) {
+      this.#terminalCounter = Math.max(this.#terminalCounter, Number(numbered[1]))
+    }
     return null
   }
 
@@ -409,6 +413,7 @@ export class TerminalService {
     const info: TerminalSessionInfo = {
       id,
       cwd: input.cwd,
+      workspaceRoot: input.context.workspaceRoot,
       title: input.title,
       profileId: input.profileId,
       profileName: input.profileName,

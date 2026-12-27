@@ -30,7 +30,7 @@ import { useTerminal } from '../contexts/terminal'
 import { useTreeUi } from '../contexts/tree'
 import { useWorkspace } from '../contexts/workspace'
 import { useRepoStates } from '../use-repo-states'
-import { workspaceStateKey } from '../lib/workspace-state'
+import { isPathInsideRoot, workspaceStateKey } from '../lib/workspace-state'
 import { notify, notifyError } from '../notify'
 import { WORKTREE_SOURCE, compareSourceItems, sourceLabel } from '../lib/compare-sources'
 import { rowHeightFor } from '../theme'
@@ -97,11 +97,7 @@ interface FolderCompare {
 }
 
 function isWithinRoot(path: string, root: string): boolean {
-  if (path === root) return true
-  const slashPrefix = root.endsWith('/') ? root : `${root}/`
-  if (path.startsWith(slashPrefix)) return true
-  const backslashPrefix = root.endsWith('\\') ? root : `${root}\\`
-  return root.includes('\\') && path.startsWith(backslashPrefix)
+  return isPathInsideRoot(path, root)
 }
 
 export function ExplorerView({

@@ -14,7 +14,15 @@ import { GtdIpcError } from '@gitreedesk/shared'
 import type { TerminalHostFrame, TerminalResolutionInfo, TerminalSessionInfo } from '@gitreedesk/shared'
 import { api } from '../api'
 import { notifyServiceError } from '../lib/reporting'
+import {
+  restorableTerminalTabs,
+  sanitizePersistedTerminalState,
+  serializeTerminalState,
+  sessionBelongsToWorkspace,
+  type RestorableTerminalTab
+} from '../lib/terminal-sessions'
 import { defaultProfileId, normalizeScrollback, DEFAULT_SCROLLBACK } from '../lib/terminal'
+import { workspaceStateKey } from '../lib/workspace-state'
 import { useUiState } from '../use-ui-state'
 import { useWorkspace } from './workspace'
 
@@ -75,6 +83,7 @@ export function TerminalProvider({ children }: { children: ReactNode }): JSX.Ele
 
   const [sessions, setSessions] = useState<readonly TerminalSessionInfo[]>([])
   const [activeId, setActiveId] = useState<string | null>(null)
+  const [hydratedRoot, setHydratedRoot] = useState<string | null>(null)
   const [visible, setVisibleState] = useUiState<boolean>(VISIBLE_KEY, false, sanitizeVisible)
   const [resolution, setResolution] = useState<TerminalResolution | null>(null)
   const [scrollback, setScrollback] = useState(DEFAULT_SCROLLBACK)
@@ -87,19 +96,113 @@ export function TerminalProvider({ children }: { children: ReactNode }): JSX.Ele
   const targetDir = activeSession?.cwd ?? root
   const newTerminalDir = root
 
-  // Sessions live in the main process: a renderer reload re-lists and re-attaches them.
+  // Sessions live in the main process: a renderer reload re-attaches them. After a
+  // main-process restart the original shells are gone, so saved interactive tabs
+  // are respawned at their last directory with their titles and active selection.
   useEffect(() => {
     let live = true
-    void api.invoke('terminal:sessions').then(
-      ({ sessions: listed }) => {
-        if (live) setSessions(listed)
-      },
-      () => undefined
-    )
+    setSessions([])
+    setActiveId(null)
+    setHydratedRoot(null)
+    if (root === null) return
+    void (async () => {
+      try {
+        const { sessions: listed } = await api.invoke('terminal:sessions')
+        if (!live) return
+        const stored = await api
+          .invoke('ui-state:get', { key: workspaceStateKey(root, 'terminal.tabs') })
+          .then(({ value }) => sanitizePersistedTerminalState(value))
+          .catch((error: unknown) => {
+            console.error('[terminal] loading saved tabs failed', error)
+            return null
+          })
+        if (!live) return
+        const owned = listed.filter((session) => sessionBelongsToWorkspace(session, root))
+        if (owned.length > 0) {
+          setSessions(owned)
+          const preferred =
+            stored?.activeId == null
+              ? undefined
+              : owned.find((session) => session.id === stored.activeId)
+          const byIndex =
+            stored !== null && stored.activeIndex >= 0 && stored.activeIndex < owned.length
+              ? owned[stored.activeIndex]
+              : undefined
+          setActiveId(preferred?.id ?? byIndex?.id ?? owned[owned.length - 1]?.id ?? null)
+          setHydratedRoot(root)
+          return
+        }
+        if (stored !== null) {
+          const spawn = async (
+            dir: string,
+            tab: RestorableTerminalTab
+          ): Promise<TerminalSessionInfo> => {
+            const info = await api.invoke('terminal:resolve', { dir })
+            const profileId = info.profiles.some((profile) => profile.id === tab.profileId)
+              ? tab.profileId
+              : defaultProfileId(info)
+            if (profileId === null) throw new Error('No shell profile is available')
+            const { session } = await api.invoke('terminal:create', {
+              dir,
+              profileId,
+              cols: CREATE_COLS,
+              rows: CREATE_ROWS
+            })
+            const title = tab.title.trim()
+            if (title.length > 0 && title !== session.title) {
+              await api.invoke('terminal:rename', { id: session.id, title })
+              return { ...session, title }
+            }
+            return session
+          }
+          const restored: { index: number; session: TerminalSessionInfo }[] = []
+          for (const tab of restorableTerminalTabs(stored, root)) {
+            if (!live) return
+            let session: TerminalSessionInfo | null = null
+            try {
+              session = await spawn(tab.cwd, tab)
+            } catch (error) {
+              if (tab.cwd !== root) {
+                try {
+                  session = await spawn(root, tab)
+                } catch (retryError) {
+                  console.error('[terminal] restoring a terminal tab failed', retryError)
+                }
+              } else {
+                console.error('[terminal] restoring a terminal tab failed', error)
+              }
+            }
+            if (session !== null) restored.push({ index: tab.index, session })
+          }
+          if (!live) return
+          setSessions(restored.map((entry) => entry.session))
+          const active =
+            restored.find((entry) => entry.index === stored.activeIndex)?.session ??
+            restored[restored.length - 1]?.session
+          setActiveId(active?.id ?? null)
+        }
+        setHydratedRoot(root)
+      } catch (error) {
+        if (!live) return
+        console.error('[terminal] restoring sessions failed', error)
+        setHydratedRoot(root)
+      }
+    })()
     return () => {
       live = false
     }
   }, [root])
+
+  // Remember terminal tabs per workspace after the restore attempt has finished.
+  useEffect(() => {
+    if (root === null || hydratedRoot !== root) return
+    void api
+      .invoke('ui-state:set', {
+        key: workspaceStateKey(root, 'terminal.tabs'),
+        value: serializeTerminalState(sessions, activeId)
+      })
+      .catch((error: unknown) => console.error('[terminal] persisting tabs failed', error))
+  }, [root, hydratedRoot, sessions, activeId])
 
   // One subscription fans frames out to the mounted views.
   useEffect(() => {

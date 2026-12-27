@@ -11,3 +11,12 @@ export function workspaceStateKey(root: string, name: string): string {
   }
   return `workspace.${(hash >>> 0).toString(16)}.${name}`
 }
+
+/** True when `path` is `root` itself or lives below it (accepts either slash style). */
+export function isPathInsideRoot(path: string, root: string): boolean {
+  if (root.length === 0) return false
+  const normalize = (value: string): string => value.replace(/\\/g, '/').replace(/\/+$/, '')
+  const normalizedRoot = normalize(root)
+  const normalizedPath = normalize(path)
+  return normalizedPath === normalizedRoot || normalizedPath.startsWith(`${normalizedRoot}/`)
+}

@@ -43,6 +43,8 @@ export interface TerminalSessionInfo {
   id: string
   /** Normalized directory the session started in. */
   cwd: string
+  /** Workspace root the session was created in; scopes tabs to the workspace that owns them. */
+  workspaceRoot?: string
   /** Editable display title; defaults to `Terminal N` for interactive shells. */
   title: string
   profileId: string
