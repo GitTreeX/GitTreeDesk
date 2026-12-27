@@ -637,7 +637,6 @@ export function ScmView(): JSX.Element {
   const pendingScmReveal = tree.pendingScmReveal
   useEffect(() => {
     if (pendingScmReveal === null) return
-    tree.consumeScmReveal()
     const targetPath = pendingScmReveal.path
     const matches: FlatItem[] = []
     for (const section of sections) {
@@ -649,6 +648,23 @@ export function ScmView(): JSX.Element {
         }
       }
     }
+    // A locate request can target a clean repository hidden by the current quick filter
+    // or search text. Widen to "All" (and clear the search) before giving up, keeping the
+    // request pending so the next sections pass can scroll to it.
+    if (matches.length === 0 && (quickFilter !== 'all' || query.trim() !== '')) {
+      let recordOwner: RepoRecord | null = null
+      for (const record of records) {
+        if (record.gitDir.length === 0 || isArchived(record)) continue
+        if (targetPath !== record.path && !targetPath.startsWith(`${record.path}/`)) continue
+        if (recordOwner === null || record.path.length > recordOwner.path.length) recordOwner = record
+      }
+      if (recordOwner !== null && !sections.some((section) => section.record.path === recordOwner.path)) {
+        if (quickFilter !== 'all') setQuickFilter('all')
+        if (query !== '') setQuery('')
+        return
+      }
+    }
+    tree.consumeScmReveal()
     if (matches.length === 0) {
       let owner: ScmRepoSection | null = null
       for (const section of sections) {
@@ -685,7 +701,7 @@ export function ScmView(): JSX.Element {
     setCursorId(ids[0] ?? null)
     anchorRef.current = ids[0] ?? null
     setScrollTarget(ids[0] ?? null)
-  }, [pendingScmReveal, sections, tree])
+  }, [pendingScmReveal, sections, tree, quickFilter, query, records, isArchived])
 
   useEffect(() => {
     if (scrollTarget === null) return
