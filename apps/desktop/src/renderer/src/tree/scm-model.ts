@@ -186,7 +186,8 @@ function expandUntracked(
     const children = childrenFor(record, path)?.filter(
       (child) => child.startsWith(path) && child !== path && !(ignored?.(child) ?? false)
     )
-    if (children === undefined || children.length === 0) {
+    if (children === undefined) {
+      // Contents are not known yet: keep the collapsed directory entry until they arrive.
       add(path)
       continue
     }
@@ -194,6 +195,29 @@ function expandUntracked(
     for (const child of children) add(child)
   }
   return changed ? expanded : (paths as string[])
+}
+
+/**
+ * Raw status with "ignored for now" changes removed and collapsible untracked directories
+ * resolved to the files that remain visible (an all-ignored directory disappears entirely).
+ */
+function statusWithIgnoredApplied(
+  record: RepoRecord,
+  raw: RepoStatus,
+  options: Pick<ScmModelOptions, 'ignoredFor' | 'untrackedChildrenFor'>
+): RepoStatus {
+  const ignored = options.ignoredFor?.(record) ?? []
+  const ignoredMatches = ignored.length > 0 ? compileIgnoredPatterns(ignored) : null
+  const rawStatus = ignored.length > 0 ? filterStatusByIgnored(raw, ignored) : raw
+  const untrackedPaths = expandUntracked(
+    record,
+    rawStatus.untracked,
+    options.untrackedChildrenFor,
+    ignoredMatches
+  )
+  return untrackedPaths === rawStatus.untracked
+    ? rawStatus
+    : { ...rawStatus, untracked: untrackedPaths }
 }
 
 function byPath(rows: ScmRow[]): ScmRow[] {
@@ -216,19 +240,7 @@ export function buildScmModel(options: ScmModelOptions): ScmRepoSection[] {
   for (const record of records) {
     const raw = options.statusFor(record)
     if (raw === null) continue
-    const ignored = options.ignoredFor?.(record) ?? []
-    const ignoredMatches = ignored.length > 0 ? compileIgnoredPatterns(ignored) : null
-    const rawStatus = ignored.length > 0 ? filterStatusByIgnored(raw, ignored) : raw
-    const untrackedPaths = expandUntracked(
-      record,
-      rawStatus.untracked,
-      options.untrackedChildrenFor,
-      ignoredMatches
-    )
-    const status =
-      untrackedPaths === rawStatus.untracked
-        ? rawStatus
-        : { ...rawStatus, untracked: untrackedPaths }
+    const status = statusWithIgnoredApplied(record, raw, options)
 
     const key = checkoutKey(record)
     const counts: Record<ScmGroup, number> = {
@@ -325,8 +337,7 @@ export function countScmQuickFilters(
     if (options.isArchived?.(record) === true) continue
     const raw = options.statusFor(record)
     if (raw === null) continue
-    const ignored = options.ignoredFor?.(record) ?? []
-    const status = ignored.length > 0 ? filterStatusByIgnored(raw, ignored) : raw
+    const status = statusWithIgnoredApplied(record, raw, options)
     if (needle.length > 0 && !matchesScmQuery(record, status, needle)) continue
 
     const counts: Record<ScmGroup, number> = {
@@ -391,6 +402,8 @@ export function buildIgnoredModel(options: {
   statusFor: (record: RepoRecord) => RepoStatus | null
   ignoredFor: (record: RepoRecord) => readonly string[]
   isArchived?: (record: RepoRecord) => boolean
+  /** Same untracked-directory expansion the active change list uses. */
+  untrackedChildrenFor?: (record: RepoRecord, dirPath: string) => readonly string[] | undefined
 }): IgnoredRepoSection[] {
   const records = [...options.records]
     .filter((record) => options.isArchived?.(record) !== true)
@@ -415,7 +428,21 @@ export function buildIgnoredModel(options: {
           }
         }
         for (const path of status.untracked) {
-          if (matches(path)) rows.push(makeRow('untracked', path, 'untracked'))
+          if (!path.endsWith('/')) {
+            if (matches(path)) rows.push(makeRow('untracked', path, 'untracked'))
+            continue
+          }
+          const children = options.untrackedChildrenFor?.(record, path)
+          if (children === undefined) {
+            if (matches(path)) rows.push(makeRow('untracked', path, 'untracked'))
+            continue
+          }
+          // A folder pattern may target a nested folder inside this collapsed entry.
+          const matched = children.filter((child) => child !== path && matches(child))
+          for (const child of matched) rows.push(makeRow('untracked', child, 'untracked'))
+          if (matched.length === 0 && matches(path)) {
+            rows.push(makeRow('untracked', path, 'untracked'))
+          }
         }
       }
       const sorted = byPath(rows)

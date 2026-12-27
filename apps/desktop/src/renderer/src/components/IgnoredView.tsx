@@ -5,6 +5,7 @@ import { isRepoArchived } from '@gitreedesk/shared'
 import { repoInfoOf, scmDiffSpec, useEditor } from '../contexts/editor'
 import { useWorkspace } from '../contexts/workspace'
 import { notify } from '../notify'
+import { useUntrackedChildren } from '../use-untracked-children'
 import { buildIgnoredModel, type IgnoredChangeEntry, type ScmRow } from '../tree/scm-model'
 import { IgnoreIcon, RepoIcon, RestoreIcon } from './icons'
 
@@ -45,9 +46,23 @@ export function IgnoredView(): JSX.Element {
     [descriptor]
   )
 
+  const untrackedChildren = useUntrackedChildren(records, statuses)
+  const untrackedChildrenFor = useCallback(
+    (record: RepoRecord, dirPath: string): readonly string[] | undefined =>
+      untrackedChildren.get(`${record.gitDir}\0${dirPath}`),
+    [untrackedChildren]
+  )
+
   const sections = useMemo(
-    () => buildIgnoredModel({ records, statusFor, ignoredFor, isArchived }),
-    [records, statusFor, ignoredFor, isArchived]
+    () =>
+      buildIgnoredModel({
+        records,
+        statusFor,
+        ignoredFor,
+        isArchived,
+        untrackedChildrenFor
+      }),
+    [records, statusFor, ignoredFor, isArchived, untrackedChildrenFor]
   )
 
   const restore = useCallback(

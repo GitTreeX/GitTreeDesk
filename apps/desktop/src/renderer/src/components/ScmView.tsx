@@ -10,7 +10,7 @@ import {
 } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { CommitInfo, ConflictSide, RepoRecord, RepoStatus } from '@gitreedesk/shared'
-import { isRepoArchived } from '@gitreedesk/shared'
+import { isRepoArchived, normalizeIgnoredPattern } from '@gitreedesk/shared'
 import { api } from '../api'
 import { isEditableTarget } from '../commands/keybinding'
 import { repoInfoOf, scmDiffSpec, useEditor } from '../contexts/editor'
@@ -25,6 +25,7 @@ import { workspaceStateKey } from '../lib/workspace-state'
 import { useUiState } from '../use-ui-state'
 import { notify, notifyError } from '../notify'
 import { notifyServiceError } from '../lib/reporting'
+import { useUntrackedChildren } from '../use-untracked-children'
 import { rowHeightFor } from '../theme'
 import { checkoutKey, recordForPath } from '../tree/repos-model'
 import {
@@ -86,7 +87,7 @@ const LETTER_TONE: Record<string, string> = {
 
 type ScmMenuState =
   | { kind: 'row'; x: number; y: number; item: FlatItem }
-  | { kind: 'dir'; x: number; y: number; section: ScmRepoSection; path: string }
+  | { kind: 'dir'; x: number; y: number; section: ScmRepoSection; path: string; group: ScmGroup }
   | { kind: 'repo'; x: number; y: number; section: ScmRepoSection }
 
 interface FlatItem {
@@ -219,13 +220,6 @@ export function ScmView(): JSX.Element {
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
   const [cursorId, setCursorId] = useState<string | null>(null)
   const [untrackedLimits, setUntrackedLimits] = useState<ReadonlyMap<string, number>>(new Map())
-  const [untrackedChildren, setUntrackedChildren] = useState<ReadonlyMap<string, readonly string[]>>(
-    new Map()
-  )
-  const untrackedFetched = useRef(new Map<string, RepoStatus>())
-  const untrackedPending = useRef(new Map<string, RepoStatus>())
-  const statusesRef = useRef(statuses)
-  statusesRef.current = statuses
   const [menu, setMenu] = useState<ScmMenuState | null>(null)
   const [discardTargets, setDiscardTargets] = useState<ScmActionTarget[] | null>(null)
   const [scrollTarget, setScrollTarget] = useState<string | null>(null)
@@ -263,70 +257,7 @@ export function ScmView(): JSX.Element {
 
   // Normal status collapses untracked directories to one entry (`dir/`). Resolve their
   // files so Source Control shows the same directory → file hierarchy as staged changes.
-  useEffect(() => {
-    const fetched = untrackedFetched.current
-    const pending = untrackedPending.current
-    const active = new Set<string>()
-    const jobs: Array<{ record: RepoRecord; status: RepoStatus; dirs: string[] }> = []
-    for (const record of records) {
-      if (record.gitDir === '') continue
-      const status = statuses.get(record.gitDir)?.status
-      if (status === undefined) continue
-      const dirs = status.untracked.filter((path) => path.endsWith('/'))
-      if (dirs.length === 0) continue
-      const stale: string[] = []
-      for (const dir of dirs) {
-        const key = `${record.gitDir}\0${dir}`
-        active.add(key)
-        if (fetched.get(key) !== status && pending.get(key) !== status) stale.push(dir)
-      }
-      if (stale.length > 0) jobs.push({ record, status, dirs: stale })
-    }
-    for (const key of [...fetched.keys()]) if (!active.has(key)) fetched.delete(key)
-    setUntrackedChildren((current) => {
-      let changed = false
-      const next = new Map(current)
-      for (const key of [...next.keys()]) {
-        if (active.has(key)) continue
-        next.delete(key)
-        changed = true
-      }
-      return changed ? next : current
-    })
-    for (const job of jobs) {
-      const keys = job.dirs.map((dir) => `${job.record.gitDir}\0${dir}`)
-      for (const key of keys) pending.set(key, job.status)
-      void api
-        .invoke('git:untrackedFiles', { gitDir: job.record.gitDir, dirs: job.dirs })
-        .then((result) => {
-          for (const key of keys) if (pending.get(key) === job.status) pending.delete(key)
-          if (statusesRef.current.get(job.record.gitDir)?.status !== job.status) return
-          for (const key of keys) fetched.set(key, job.status)
-          setUntrackedChildren((current) => {
-            let changed = false
-            const next = new Map(current)
-            for (const dir of job.dirs) {
-              const key = `${job.record.gitDir}\0${dir}`
-              const children = result.paths.filter((path) => path.startsWith(dir) && path !== dir)
-              const previous = next.get(key)
-              if (
-                previous !== undefined &&
-                previous.length === children.length &&
-                previous.every((value, index) => value === children[index])
-              ) {
-                continue
-              }
-              next.set(key, children)
-              changed = true
-            }
-            return changed ? next : current
-          })
-        })
-        .catch(() => {
-          for (const key of keys) if (pending.get(key) === job.status) pending.delete(key)
-        })
-    }
-  }, [records, statuses])
+  const untrackedChildren = useUntrackedChildren(records, statuses)
 
   const sections = useMemo(
     () =>
@@ -370,6 +301,8 @@ export function ScmView(): JSX.Element {
         groups: tree.scmGroups,
         ignoredFor: ignoredPatternsFor,
         isArchived,
+        untrackedChildrenFor: (record, dirPath) =>
+          untrackedChildren.get(`${record.gitDir}\0${dirPath}`),
         query
       }),
     [
@@ -380,6 +313,7 @@ export function ScmView(): JSX.Element {
       tree.scmGroups,
       ignoredPatternsFor,
       isArchived,
+      untrackedChildren,
       query
     ]
   )
@@ -645,6 +579,25 @@ export function ScmView(): JSX.Element {
     []
   )
 
+  /** Adds patterns to the checkout's ignored list, skipping normalized duplicates. */
+  const writeIgnoredPatterns = useCallback(
+    async (record: RepoRecord, patterns: readonly string[]): Promise<void> => {
+      const current = descriptor?.config.ignoredChanges[record.relPath] ?? []
+      const seen = new Set(current.map((entry) => normalizeIgnoredPattern(entry)))
+      const merged = [...current]
+      let changed = false
+      for (const pattern of patterns) {
+        const normalized = normalizeIgnoredPattern(pattern)
+        if (normalized === null || seen.has(normalized)) continue
+        seen.add(normalized)
+        merged.push(pattern)
+        changed = true
+      }
+      if (changed) await setIgnoredChanges(record.relPath, merged)
+    },
+    [descriptor, setIgnoredChanges]
+  )
+
   const ignoreForNow = useCallback(
     (picked: readonly FlatItem[]): void => {
       const candidates = picked.filter((entry) => entry.row.group !== 'conflicts')
@@ -656,23 +609,61 @@ export function ScmView(): JSX.Element {
           collectBatches(staged, (row) => unstagePathspecs([row])),
           'git:unstage'
         )
-        const byRepo = new Map<string, { relPath: string; patterns: Set<string> }>()
+        const byRepo = new Map<string, { record: RepoRecord; patterns: string[] }>()
         for (const entry of candidates) {
           const record = entry.section.record
-          const bucket = byRepo.get(record.gitDir) ?? {
-            relPath: record.relPath,
-            patterns: new Set<string>(descriptor?.config.ignoredChanges[record.relPath] ?? [])
-          }
-          bucket.patterns.add(entry.row.path)
+          const bucket = byRepo.get(record.gitDir) ?? { record, patterns: [] }
+          bucket.patterns.push(entry.row.path)
           byRepo.set(record.gitDir, bucket)
         }
         for (const bucket of byRepo.values()) {
-          await setIgnoredChanges(bucket.relPath, [...bucket.patterns])
+          await writeIgnoredPatterns(bucket.record, bucket.patterns)
         }
         notify({ message: t('scm.ignoredNotice', { count: candidates.length }) })
       })().catch((error: unknown) => notifyError(error instanceof Error ? error.message : String(error)))
     },
-    [descriptor, setIgnoredChanges, t]
+    [t, writeIgnoredPatterns]
+  )
+
+  const ignoreDirForNow = useCallback(
+    (section: ScmRepoSection, dirPath: string): void => {
+      const record = section.record
+      const prefix = `${dirPath}/`
+      const behindDir = (path: string): boolean => path === dirPath || path.startsWith(prefix)
+      void (async () => {
+        const status = statusFor(record)
+        const stagedPaths = new Set<string>()
+        const counted = new Set<string>()
+        if (status !== null) {
+          for (const change of status.staged) {
+            if (behindDir(change.path)) stagedPaths.add(change.path)
+            if (change.origPath !== undefined && behindDir(change.origPath)) {
+              stagedPaths.add(change.origPath)
+            }
+          }
+          for (const change of [...status.staged, ...status.unstaged]) {
+            if (behindDir(change.path)) counted.add(change.path)
+          }
+          for (const path of status.untracked) {
+            if (!behindDir(path.replace(/\/+$/, ''))) continue
+            const children = untrackedChildren.get(`${record.gitDir}\0${path}`)
+            if (children !== undefined && children.length > 0) {
+              for (const child of children) counted.add(child)
+            } else {
+              counted.add(path)
+            }
+          }
+        }
+        // Staged changes under the folder would still ride along with a commit,
+        // so take them out of the index before hiding the folder.
+        if (stagedPaths.size > 0) {
+          await invokeBatches([{ record, paths: stagedPaths }], 'git:unstage')
+        }
+        await writeIgnoredPatterns(record, [`${dirPath}/`])
+        notify({ message: t('scm.ignoredNotice', { count: counted.size }) })
+      })().catch((error: unknown) => notifyError(error instanceof Error ? error.message : String(error)))
+    },
+    [statusFor, t, untrackedChildren, writeIgnoredPatterns]
   )
 
   const ignoreTarget = useCallback(
@@ -1004,6 +995,22 @@ export function ScmView(): JSX.Element {
         label: t('menu.revealInRepos'),
         onSelect: () => tree.requestRepoFocus(owner.path)
       }
+    ]
+  }
+
+  const dirMenuItems = (
+    section: ScmRepoSection,
+    path: string,
+    group: ScmGroup
+  ): ContextMenuItem[] => {
+    const locate = locateItems(absPath(section.record, path), section.record)
+    if (group === 'conflicts') return locate
+    return [
+      {
+        label: t('scm.ignoreDirForNow'),
+        onSelect: () => ignoreDirForNow(section, path)
+      },
+      ...locate.map((entry, index) => (index === 0 ? { ...entry, divider: true } : entry))
     ]
   }
 
@@ -1572,12 +1579,9 @@ export function ScmView(): JSX.Element {
           items={
             menu.kind === 'row'
               ? menuItems(menu.item)
-              : locateItems(
-                  menu.kind === 'dir'
-                    ? absPath(menu.section.record, menu.path)
-                    : menu.section.record.path,
-                  menu.section.record
-                )
+              : menu.kind === 'dir'
+                ? dirMenuItems(menu.section, menu.path, menu.group)
+                : locateItems(menu.section.record.path, menu.section.record)
           }
           onClose={() => setMenu(null)}
         />
@@ -1648,7 +1652,7 @@ export function ScmView(): JSX.Element {
         }}
         onContextMenu={(event) => {
           event.preventDefault()
-          setMenu({ kind: 'dir', x: event.clientX, y: event.clientY, section, path: node.path })
+          setMenu({ kind: 'dir', x: event.clientX, y: event.clientY, section, path: node.path, group: block.group })
         }}
       >
         <ChevronRightIcon className={`size-3 shrink-0 ${node.collapsed ? '' : 'rotate-90'}`} />

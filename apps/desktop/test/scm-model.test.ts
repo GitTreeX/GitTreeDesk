@@ -309,6 +309,70 @@ describe('ignored changes', () => {
     ])
   })
 
+  it('hides a whole ignored folder and lists its changes, expanding untracked folders', () => {
+    const repo = record({ path: '/ws/app' })
+    const statusFor = (): RepoStatus =>
+      status({
+        unstaged: [
+          { path: 'harmonyArkTS/a.ts', kind: 'modified' },
+          { path: 'harmonyArkTS/sub/b.ts', kind: 'modified' },
+          { path: 'harmonyArkTS-old/c.ts', kind: 'modified' },
+          { path: 'src/keep.ts', kind: 'modified' }
+        ],
+        untracked: ['dist/']
+      })
+    const untrackedChildrenFor = (_repo: RepoRecord, dirPath: string): readonly string[] | undefined =>
+      dirPath === 'dist/' ? ['dist/a.js', 'dist/sub/b.js'] : undefined
+    const ignoredFor = (): readonly string[] => ['harmonyArkTS/', 'dist/']
+
+    const model = buildScmModel(
+      options({ records: [repo], statusFor, ignoredFor, untrackedChildrenFor })
+    )
+    expect(model[0]?.groups.flatMap((group) => group.rows).map((row) => row.path)).toEqual([
+      'harmonyArkTS-old/c.ts',
+      'src/keep.ts'
+    ])
+
+    const sections = buildIgnoredModel({ records: [repo], statusFor, ignoredFor, untrackedChildrenFor })
+    expect(
+      sections[0]?.entries.map((entry) => [
+        entry.pattern,
+        entry.stale,
+        entry.rows.map((row) => row.path)
+      ])
+    ).toEqual([
+      ['harmonyArkTS/', false, ['harmonyArkTS/a.ts', 'harmonyArkTS/sub/b.ts']],
+      ['dist/', false, ['dist/a.js', 'dist/sub/b.js']]
+    ])
+  })
+
+  it('ignores a nested folder inside a collapsed untracked directory', () => {
+    const repo = record({ path: '/ws/app' })
+    const statusFor = (): RepoStatus => status({ untracked: ['sub/'] })
+    const untrackedChildrenFor = (): readonly string[] => [
+      'sub/keep.ts',
+      'sub/drop/a.ts',
+      'sub/drop/deep/b.ts'
+    ]
+    const ignoredFor = (): readonly string[] => ['sub/drop/']
+    const base = options({ records: [repo], statusFor, ignoredFor, untrackedChildrenFor })
+
+    const model = buildScmModel(base)
+    expect(model[0]?.groups.flatMap((group) => group.rows).map((row) => row.path)).toEqual([
+      'sub/keep.ts'
+    ])
+
+    const sections = buildIgnoredModel({ records: [repo], statusFor, ignoredFor, untrackedChildrenFor })
+    expect(sections[0]?.entries[0]?.rows.map((row) => row.path)).toEqual([
+      'sub/drop/a.ts',
+      'sub/drop/deep/b.ts'
+    ])
+
+    const allIgnored = { ...base, ignoredFor: () => ['sub/'] }
+    expect(buildScmModel(allIgnored)).toEqual([])
+    expect(countScmQuickFilters(allIgnored).changes).toBe(0)
+  })
+
   it('leaves archived repositories out of the change list and the ignored model', () => {
     const api = record({ path: '/ws/api' })
     const web = record({ path: '/ws/web' })
