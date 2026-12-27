@@ -877,6 +877,10 @@ export function ExplorerView({
         onSelect: () => copyPath(absolutePathFor(row.path))
       },
       { label: t('menu.copyRelativePath'), onSelect: () => copyPath(row.path) },
+      {
+        label: row.kind === 'dir' ? t('menu.copyFolderName') : t('menu.copyFileName'),
+        onSelect: () => copyPath(row.name)
+      },
       { label: t('menu.rename'), divider: true, shortcut: renameKey, onSelect: () => setRenaming(row) },
       { label: t('menu.duplicate'), onSelect: () => void duplicateEntry(row) },
       { label: t('menu.delete'), onSelect: () => setTrashing(row) }

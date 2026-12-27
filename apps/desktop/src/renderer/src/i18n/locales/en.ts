@@ -110,6 +110,8 @@ const en = {
     copyPaths: 'Copy Paths',
     copyRepoName: 'Copy Repository Name',
     copyRepoNames: 'Copy Repository Names',
+    copyFileName: 'Copy File Name',
+    copyFolderName: 'Copy Folder Name',
     copyRelativePath: 'Copy Relative Path',
     moreActions: 'More Actions',
     rename: 'Rename',

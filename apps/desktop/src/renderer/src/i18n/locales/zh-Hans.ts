@@ -112,6 +112,8 @@ export const zhHansResource: TranslationResource = {
     copyPaths: '复制多个路径',
     copyRepoName: '复制仓库名称',
     copyRepoNames: '复制多个仓库名称',
+    copyFileName: '复制文件名称',
+    copyFolderName: '复制文件夹名称',
     copyRelativePath: '复制相对路径',
     moreActions: '更多操作',
     rename: '重命名',
