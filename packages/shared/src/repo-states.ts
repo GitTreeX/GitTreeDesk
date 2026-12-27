@@ -58,6 +58,26 @@ function patternToRegExp(pattern: string): RegExp {
 }
 
 /**
+ * True when the workspace-relative path itself is matched by one of the patterns.
+ * Descendants of a matched folder are not included; use `matchesRepoPattern` for
+ * that. `.` selects the workspace root itself when it is a repository.
+ */
+export function matchesRepoPatternExactly(patterns: readonly string[], relPath: string): boolean {
+  if (patterns.length === 0) return false
+  const candidate = relPath.replace(/\\/g, '/').replace(/\/+$/, '')
+  for (const raw of patterns) {
+    const pattern = normalizeRepoPattern(raw)
+    if (pattern === null) continue
+    if (pattern === '.') {
+      if (candidate === '') return true
+      continue
+    }
+    if (candidate !== '' && patternToRegExp(pattern).test(candidate)) return true
+  }
+  return false
+}
+
+/**
  * True when a checkout's workspace-relative path matches one of the patterns, or
  * lives inside a directory a pattern matches — a folder entry also covers the
  * repositories nested below it. `.` selects the workspace root itself when it is
@@ -69,19 +89,7 @@ export function matchesRepoPattern(patterns: readonly string[], relPath: string)
   const values = [candidate]
   const segments = candidate.split('/')
   for (let i = segments.length - 1; i >= 1; i -= 1) values.push(segments.slice(0, i).join('/'))
-  for (const raw of patterns) {
-    const pattern = normalizeRepoPattern(raw)
-    if (pattern === null) continue
-    if (pattern === '.') {
-      if (candidate === '') return true
-      continue
-    }
-    const regex = patternToRegExp(pattern)
-    for (const value of values) {
-      if (value !== '' && regex.test(value)) return true
-    }
-  }
-  return false
+  return values.some((value) => matchesRepoPatternExactly(patterns, value))
 }
 
 /** True when the relative path is one of the patterns or lives inside a matched directory. */

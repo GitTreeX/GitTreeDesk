@@ -4,6 +4,7 @@ import {
   isRepoArchived,
   isRepoIgnored,
   matchesRepoPattern,
+  matchesRepoPatternExactly,
   normalizeRepoPattern,
   repoStateOf
 } from '../src/repo-states'
@@ -47,6 +48,23 @@ describe('matchesRepoPattern', () => {
 
   it('returns false for an empty pattern list', () => {
     expect(matchesRepoPattern([], 'backend/api')).toBe(false)
+  })
+})
+
+describe('matchesRepoPatternExactly', () => {
+  it('matches only the folder itself, not folders nested below it', () => {
+    expect(matchesRepoPatternExactly(['GitTreeDesk/.fixtures'], 'GitTreeDesk/.fixtures')).toBe(true)
+    expect(matchesRepoPatternExactly(['GitTreeDesk/.fixtures'], 'GitTreeDesk/.fixtures/acme')).toBe(false)
+    expect(matchesRepoPatternExactly(['GitTreeDesk'], 'GitTreeDesk')).toBe(true)
+    expect(matchesRepoPatternExactly(['GitTreeDesk'], 'GitTreeDesk/apps')).toBe(false)
+  })
+
+  it('supports globs, normalization and the root repository', () => {
+    expect(matchesRepoPatternExactly(['backend/*'], 'backend/legacy')).toBe(true)
+    expect(matchesRepoPatternExactly(['backend/*'], 'backend/legacy/sub')).toBe(false)
+    expect(matchesRepoPatternExactly(['./GitTreeDesk/.fixtures/'], 'GitTreeDesk/.fixtures')).toBe(true)
+    expect(matchesRepoPatternExactly(['.'], '')).toBe(true)
+    expect(matchesRepoPatternExactly(['.'], 'backend')).toBe(false)
   })
 })
 

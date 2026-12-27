@@ -224,6 +224,15 @@ export function ExplorerView({
     [descriptor]
   )
 
+  // Whether checkouts live below this directory; ignoring the directory hides them all.
+  const hasReposBelow = useCallback(
+    (path: string): boolean =>
+      (descriptor?.records ?? []).some(
+        (record) => record.gitDir.length > 0 && record.path.startsWith(`${path}/`)
+      ),
+    [descriptor]
+  )
+
   const absolutePathFor = useCallback(
     (path: string): string => {
       if (path.startsWith('/') || /^[A-Za-z]:\//.test(path)) return path
@@ -783,10 +792,11 @@ export function ExplorerView({
     const repo = repoForPath(row.path)
     const relPath = row.path.startsWith(`${root}/`) ? row.path.slice(root.length + 1) : row.path
     const ignoredRepo = row.kind === 'dir' && repoStates.isIgnoredPath(relPath)
+    const isRepoRoot = repo !== null && repo.path === row.path
     const items: ContextMenuItem[] = []
     if (ignoredRepo) {
-      // The ignored checkout is filtered out of discovery, so `repoForPath` can only
-      // resolve an outer repository here; keep this folder's menu scoped to its state.
+      // The ignored folder or checkout is filtered out of discovery, so `repoForPath`
+      // can only resolve an outer repository here; keep this folder's menu scoped to its state.
       items.push(
         {
           label: t('menu.ignoreRepoIgnored'),
@@ -830,23 +840,37 @@ export function ExplorerView({
               }
             ])
       )
-      if (repoIgnored) {
-        items.push(
-          {
-            label: t('menu.ignoreRepoIgnored'),
-            disabled: true
-          },
-          {
-            label: t('menu.unignoreRepo'),
-            onSelect: () => void repoStates.unignore(repo)
-          }
-        )
-      } else {
-        items.push({
-          label: t('menu.ignoreRepo'),
-          onSelect: () => void repoStates.ignore(repo)
-        })
+      // Repository state applies only when the clicked folder is the checkout root itself.
+      if (isRepoRoot) {
+        if (repoIgnored) {
+          items.push(
+            {
+              label: t('menu.ignoreRepoIgnored'),
+              disabled: true
+            },
+            {
+              label: t('menu.unignoreRepo'),
+              onSelect: () => void repoStates.unignore(repo)
+            }
+          )
+        } else {
+          items.push({
+            label: t('menu.ignoreRepo'),
+            onSelect: () => void repoStates.ignore(repo)
+          })
+        }
       }
+    }
+    if (
+      !ignoredRepo &&
+      row.kind === 'dir' &&
+      !isRepoRoot &&
+      hasReposBelow(row.path)
+    ) {
+      items.push({
+        label: t('menu.ignoreRepo'),
+        onSelect: () => void repoStates.ignorePath(relPath, row.name)
+      })
     }
     items.push(
       {

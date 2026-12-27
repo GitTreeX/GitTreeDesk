@@ -1,6 +1,11 @@
 import { useCallback, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { isRepoArchived, matchesRepoPattern, type RepoRecord } from '@gitreedesk/shared'
+import {
+  isRepoArchived,
+  matchesRepoPattern,
+  matchesRepoPatternExactly,
+  type RepoRecord
+} from '@gitreedesk/shared'
 import { useWorkspace } from './contexts/workspace'
 import { notify } from './notify'
 
@@ -13,6 +18,7 @@ export interface RepoStatesApi {
   archive: (record: RepoRecord) => Promise<void>
   unarchive: (record: RepoRecord) => Promise<void>
   ignore: (record: RepoRecord) => Promise<void>
+  ignorePath: (relPath: string, name: string) => Promise<void>
   unignore: (record: RepoRecord) => Promise<void>
   unignorePath: (relPath: string, name: string) => Promise<void>
   restoreArchived: (pattern: string) => Promise<void>
@@ -37,8 +43,9 @@ export function useRepoStates(): RepoStatesApi {
     (record: RepoRecord): boolean => isRepoArchived(config, record.relPath),
     [config]
   )
+  // Only the ignored folder itself is marked; its children are not ignored repositories.
   const isIgnoredPath = useCallback(
-    (relPath: string): boolean => matchesRepoPattern(ignoredPatterns, relPath),
+    (relPath: string): boolean => matchesRepoPatternExactly(ignoredPatterns, relPath),
     [ignoredPatterns]
   )
   const isIgnored = useCallback(
@@ -113,10 +120,24 @@ export function useRepoStates(): RepoStatesApi {
     [archivedWithout, ignoredPatterns, setRepoStates, t]
   )
 
+  const ignorePath = useCallback(
+    async (relPath: string, name: string): Promise<void> => {
+      if (matchesRepoPatternExactly(ignoredPatterns, relPath)) return
+      const nextIgnored = [...ignoredPatterns, relPath]
+      try {
+        await setRepoStates([...archivedPatterns], nextIgnored)
+        notify({ message: t('repoStates.ignored', { name }) })
+      } catch {
+        // The workspace context records the failure.
+      }
+    },
+    [archivedPatterns, ignoredPatterns, setRepoStates, t]
+  )
+
   const unignorePath = useCallback(
     async (relPath: string, name: string): Promise<void> => {
       const nextIgnored = ignoredPatterns.filter(
-        (pattern) => !matchesRepoPattern([pattern], relPath)
+        (pattern) => !matchesRepoPatternExactly([pattern], relPath)
       )
       if (nextIgnored.length === ignoredPatterns.length) return
       try {
@@ -176,6 +197,7 @@ export function useRepoStates(): RepoStatesApi {
       archive,
       unarchive,
       ignore,
+      ignorePath,
       unignore,
       unignorePath,
       restoreArchived,
@@ -190,6 +212,7 @@ export function useRepoStates(): RepoStatesApi {
       archive,
       unarchive,
       ignore,
+      ignorePath,
       unignore,
       unignorePath,
       restoreArchived,

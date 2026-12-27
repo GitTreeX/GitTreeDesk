@@ -275,4 +275,20 @@ describe('discoverRepositories', () => {
     },
     60_000
   )
+
+  it(
+    'keeps the enclosing repository when only a nested folder is ignored',
+    async () => {
+      const ws = await tempDir()
+      await initRepo(join(ws, 'app'))
+      await initRepo(join(ws, 'app', '.fixtures', 'sample'))
+      await initRepo(join(ws, 'other'))
+
+      const config = testConfig({ ignoredRepos: ['app/.fixtures'] })
+      const result = await discoverRepositories({ root: ws, config, pool: pool() })
+      const relPaths = result.repos.map((record) => record.relPath).sort()
+      expect(relPaths).toEqual(['app', 'other'])
+    },
+    60_000
+  )
 })
