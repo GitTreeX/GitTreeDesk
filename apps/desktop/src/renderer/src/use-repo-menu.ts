@@ -257,6 +257,10 @@ export function useRepoMenu(): (
         divider: true,
         onSelect: () => copyPath(paths.join('\n'))
       },
+      {
+        label: picked.length > 1 ? t('menu.copyRepoNames') : t('menu.copyRepoName'),
+        onSelect: () => copyPath(picked.map((entry) => entry.name).join('\n'))
+      },
       { label: t('menu.reveal'), onSelect: () => reveal(record.path) },
       { label: t('menu.openInEditor'), onSelect: () => openInEditor(record.path) },
       {

@@ -108,6 +108,8 @@ const en = {
     ignoreRepo: 'Ignore Repository (Skip Scanning)',
     copyPath: 'Copy Path',
     copyPaths: 'Copy Paths',
+    copyRepoName: 'Copy Repository Name',
+    copyRepoNames: 'Copy Repository Names',
     copyRelativePath: 'Copy Relative Path',
     moreActions: 'More Actions',
     rename: 'Rename',
