@@ -165,10 +165,12 @@ export function IgnoredView(): JSX.Element {
   )
 
   const preview = useCallback(
-    (record: RepoRecord, row: ScmRow): void => {
+    (record: RepoRecord, row: ScmRow, previewTab: boolean): void => {
       const spec = scmDiffSpec(row)
       if (spec === null) return
-      editor.openDiff(repoInfoOf(record), spec, { readOnly: true })
+      // Click opens the shared italic preview tab; double-click pins a regular tab,
+      // matching the Source Control change list.
+      editor.openDiff(repoInfoOf(record), spec, { readOnly: true, preview: previewTab })
     },
     [editor]
   )
@@ -229,7 +231,7 @@ export function IgnoredView(): JSX.Element {
                       onToggleExpanded={() => toggleExpanded(entryKey)}
                       onToggleDir={toggleCollapsed}
                       onRestore={() => restore(section.record, entry.pattern)}
-                      onPreview={(row) => preview(section.record, row)}
+                      onPreview={(row, previewTab) => preview(section.record, row, previewTab)}
                     />
                   )
                 })}
@@ -259,7 +261,7 @@ function IgnoredEntry({
   onToggleExpanded: () => void
   onToggleDir: (key: string) => void
   onRestore: () => void
-  onPreview: (row: ScmRow) => void
+  onPreview: (row: ScmRow, previewTab: boolean) => void
 }): JSX.Element {
   const { t } = useTranslation()
   const target = targetOf(entry)
@@ -305,7 +307,8 @@ function IgnoredEntry({
         title={entry.pattern}
         className="group/ignored flex h-7 cursor-default items-center gap-1.5 pr-1.5 pl-2 text-sm select-none hover:bg-ink/5"
         onMouseDown={(event) => event.stopPropagation()}
-        onClick={() => onPreview(fileRow)}
+        onClick={() => onPreview(fileRow, true)}
+        onDoubleClick={() => onPreview(fileRow, false)}
       >
         <span
           className={`w-3 shrink-0 text-center font-mono text-xs ${LETTER_TONE[fileRow.letter] ?? 'text-muted'}`}
@@ -438,14 +441,15 @@ function IgnoredFileRow({
 }: {
   row: ScmRow
   depth: number
-  onPreview: (row: ScmRow) => void
+  onPreview: (row: ScmRow, previewTab: boolean) => void
 }): JSX.Element {
   return (
     <div
       title={`${row.dir}${row.dir === '' ? '' : '/'}${row.name}`}
       className="flex h-7 cursor-default items-center gap-1.5 pr-1.5 text-sm select-none hover:bg-ink/5"
       style={{ paddingLeft: 6 + depth * 14 }}
-      onClick={() => onPreview(row)}
+      onClick={() => onPreview(row, true)}
+      onDoubleClick={() => onPreview(row, false)}
     >
       <span
         className={`w-3 shrink-0 text-center font-mono text-xs ${LETTER_TONE[row.letter] ?? 'text-muted'}`}
