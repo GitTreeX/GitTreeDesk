@@ -6,11 +6,15 @@ import { notify } from './notify'
 
 export interface RepoStatesApi {
   isArchived: (record: RepoRecord) => boolean
+  isIgnored: (record: RepoRecord) => boolean
+  isIgnoredPath: (relPath: string) => boolean
   archivedPatterns: readonly string[]
   ignoredPatterns: readonly string[]
   archive: (record: RepoRecord) => Promise<void>
   unarchive: (record: RepoRecord) => Promise<void>
   ignore: (record: RepoRecord) => Promise<void>
+  unignore: (record: RepoRecord) => Promise<void>
+  unignorePath: (relPath: string, name: string) => Promise<void>
   restoreArchived: (pattern: string) => Promise<void>
   restoreIgnored: (pattern: string) => Promise<void>
 }
@@ -32,6 +36,14 @@ export function useRepoStates(): RepoStatesApi {
   const isArchived = useCallback(
     (record: RepoRecord): boolean => isRepoArchived(config, record.relPath),
     [config]
+  )
+  const isIgnoredPath = useCallback(
+    (relPath: string): boolean => matchesRepoPattern(ignoredPatterns, relPath),
+    [ignoredPatterns]
+  )
+  const isIgnored = useCallback(
+    (record: RepoRecord): boolean => matchesRepoPattern(ignoredPatterns, record.relPath),
+    [ignoredPatterns]
   )
 
   /**
@@ -101,6 +113,29 @@ export function useRepoStates(): RepoStatesApi {
     [archivedWithout, ignoredPatterns, setRepoStates, t]
   )
 
+  const unignorePath = useCallback(
+    async (relPath: string, name: string): Promise<void> => {
+      const nextIgnored = ignoredPatterns.filter(
+        (pattern) => !matchesRepoPattern([pattern], relPath)
+      )
+      if (nextIgnored.length === ignoredPatterns.length) return
+      try {
+        await setRepoStates([...archivedPatterns], nextIgnored)
+        notify({ message: t('repoStates.restored', { name }) })
+      } catch {
+        // The workspace context records the failure.
+      }
+    },
+    [archivedPatterns, ignoredPatterns, setRepoStates, t]
+  )
+
+  const unignore = useCallback(
+    async (record: RepoRecord): Promise<void> => {
+      await unignorePath(record.relPath, record.name)
+    },
+    [unignorePath]
+  )
+
   const restoreArchived = useCallback(
     async (pattern: string): Promise<void> => {
       try {
@@ -134,21 +169,29 @@ export function useRepoStates(): RepoStatesApi {
   return useMemo(
     () => ({
       isArchived,
+      isIgnored,
+      isIgnoredPath,
       archivedPatterns,
       ignoredPatterns,
       archive,
       unarchive,
       ignore,
+      unignore,
+      unignorePath,
       restoreArchived,
       restoreIgnored
     }),
     [
       isArchived,
+      isIgnored,
+      isIgnoredPath,
       archivedPatterns,
       ignoredPatterns,
       archive,
       unarchive,
       ignore,
+      unignore,
+      unignorePath,
       restoreArchived,
       restoreIgnored
     ]

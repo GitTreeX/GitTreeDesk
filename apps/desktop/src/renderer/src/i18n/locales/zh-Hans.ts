@@ -108,6 +108,8 @@ export const zhHansResource: TranslationResource = {
     archiveRepo: '归档仓库（保留但不刷新）',
     unarchiveRepo: '取消归档',
     ignoreRepo: '忽略仓库（不再扫描和显示）',
+    ignoreRepoIgnored: '忽略仓库（已忽略此目录）',
+    unignoreRepo: '取消忽略仓库',
     copyPath: '复制路径',
     copyPaths: '复制多个路径',
     copyRepoName: '复制仓库名称',

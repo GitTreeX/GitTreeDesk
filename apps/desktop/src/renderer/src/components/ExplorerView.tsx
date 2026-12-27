@@ -781,9 +781,25 @@ export function ExplorerView({
   const menuItems = (row: ExplorerRow, anchor: { x: number; y: number }): ContextMenuItem[] => {
     const target = row.kind === 'dir' ? row.path : (parentOf(row.path) ?? root)
     const repo = repoForPath(row.path)
+    const relPath = row.path.startsWith(`${root}/`) ? row.path.slice(root.length + 1) : row.path
+    const ignoredRepo = row.kind === 'dir' && repoStates.isIgnoredPath(relPath)
     const items: ContextMenuItem[] = []
-    if (repo !== null) {
+    if (ignoredRepo) {
+      // The ignored checkout is filtered out of discovery, so `repoForPath` can only
+      // resolve an outer repository here; keep this folder's menu scoped to its state.
+      items.push(
+        {
+          label: t('menu.ignoreRepoIgnored'),
+          disabled: true
+        },
+        {
+          label: t('menu.unignoreRepo'),
+          onSelect: () => void repoStates.unignorePath(relPath, row.name)
+        }
+      )
+    } else if (repo !== null) {
       const archived = isRepoArchived(archivedConfig, repo.relPath)
+      const repoIgnored = repoStates.isIgnored(repo)
       items.push(
         {
           label: t('menu.revealInScm'),
@@ -812,12 +828,25 @@ export function ExplorerView({
                 divider: true,
                 onSelect: () => void repoStates.archive(repo)
               }
-            ]),
-        {
+            ])
+      )
+      if (repoIgnored) {
+        items.push(
+          {
+            label: t('menu.ignoreRepoIgnored'),
+            disabled: true
+          },
+          {
+            label: t('menu.unignoreRepo'),
+            onSelect: () => void repoStates.unignore(repo)
+          }
+        )
+      } else {
+        items.push({
           label: t('menu.ignoreRepo'),
           onSelect: () => void repoStates.ignore(repo)
-        }
-      )
+        })
+      }
     }
     items.push(
       {
@@ -955,6 +984,8 @@ export function ExplorerView({
             if (row === undefined) return null
             const record = recordByPath.get(row.path)
             const status = record === undefined ? null : statusForDisplay(record)
+            const relPath = row.path.startsWith(`${root}/`) ? row.path.slice(root.length + 1) : row.path
+            const ignoredRepo = row.kind === 'dir' && repoStates.isIgnoredPath(relPath)
             const isCursor = item.index === cursorIndex
             const isCompareBase = compareBase === row.path
             return (
@@ -1004,9 +1035,9 @@ export function ExplorerView({
                 </button>
                 <RowIcon row={row} />
                 <span
-                  className={`max-w-[50%] min-w-0 shrink-0 truncate text-ink ${
-                    record !== undefined ? 'font-medium' : ''
-                  }`}
+                  className={`max-w-[50%] min-w-0 shrink-0 truncate ${
+                    record !== undefined || ignoredRepo ? 'font-medium' : ''
+                  } ${ignoredRepo ? 'text-muted' : 'text-ink'}`}
                 >
                   {searchActive ? <HighlightText text={row.name} query={query} /> : row.name}
                 </span>

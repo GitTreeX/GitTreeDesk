@@ -246,11 +246,24 @@ export function useRepoMenu(): (
         }
       },
       {
-        label: t('menu.ignoreRepo'),
+        label: repoStates.isIgnored(record)
+          ? t('menu.ignoreRepoIgnored')
+          : t('menu.ignoreRepo'),
+        disabled: repoStates.isIgnored(record),
         onSelect: () => {
           void repoStates.ignore(record)
         }
       },
+      ...(repoStates.isIgnored(record)
+        ? [
+            {
+              label: t('menu.unignoreRepo'),
+              onSelect: () => {
+                void repoStates.unignore(record)
+              }
+            }
+          ]
+        : []),
       // Copy and open.
       {
         label: paths.length > 1 ? t('menu.copyPaths') : t('menu.copyPath'),

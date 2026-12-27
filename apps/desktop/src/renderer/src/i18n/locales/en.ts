@@ -106,6 +106,8 @@ const en = {
     archiveRepo: 'Archive Repository (Keep Listed, Stop Refreshing)',
     unarchiveRepo: 'Unarchive Repository',
     ignoreRepo: 'Ignore Repository (Skip Scanning)',
+    ignoreRepoIgnored: 'Ignore Repository (This folder is ignored)',
+    unignoreRepo: 'Unignore Repository',
     copyPath: 'Copy Path',
     copyPaths: 'Copy Paths',
     copyRepoName: 'Copy Repository Name',
