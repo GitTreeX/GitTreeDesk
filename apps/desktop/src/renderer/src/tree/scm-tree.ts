@@ -5,15 +5,18 @@ export type ScmLayout = 'list' | 'tree'
 
 export const DEFAULT_SCM_LAYOUT: ScmLayout = 'list'
 
+/** Group namespace for collapse keys; `ignored` is the read-only ignored-changes view. */
+export type ScmTreeGroup = ScmGroup | 'ignored'
+
 /** Collapse key of a folder node inside a group. */
-export function dirCollapseKey(sectionKey: string, group: ScmGroup, dirPath: string): string {
+export function dirCollapseKey(sectionKey: string, group: ScmTreeGroup, dirPath: string): string {
   return `dir:${sectionKey}:${group}:${dirPath}`
 }
 
 /** Every folder between a repository group root and `dirPath` (inclusive). */
 export function ancestorDirCollapseKeys(
   sectionKey: string,
-  group: ScmGroup,
+  group: ScmTreeGroup,
   dirPath: string
 ): string[] {
   const keys: string[] = []
@@ -68,13 +71,21 @@ export function buildScmFileNodes(
   rows: readonly ScmRow[],
   options: {
     sectionKey: string
-    group: ScmGroup
+    group: ScmTreeGroup
     isCollapsed: (key: string) => boolean
+    /** Folder path treated as the tree root; rows inside it render relative to it. */
+    rootDir?: string
   }
 ): ScmFileNode[] {
   const root = emptyBucket()
+  const dirOf = (row: ScmRow): string => {
+    const base = options.rootDir
+    if (base === undefined) return row.dir
+    if (row.dir === base) return ''
+    return row.dir.startsWith(`${base}/`) ? row.dir.slice(base.length + 1) : row.dir
+  }
   for (const row of rows) {
-    const segments = row.dir.split('/').filter((segment) => segment.length > 0)
+    const segments = dirOf(row).split('/').filter((segment) => segment.length > 0)
     let bucket = root
     let path = ''
     for (const segment of segments) {

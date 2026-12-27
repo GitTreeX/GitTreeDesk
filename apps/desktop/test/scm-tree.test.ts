@@ -58,6 +58,21 @@ describe('scm file tree', () => {
     })
   })
 
+  it('renders rows relative to a folder treated as the tree root', () => {
+    const nodes = buildScmFileNodes(
+      [row('harmonyArkTS/cache/a.json', 'untracked'), row('harmonyArkTS/root.ts', 'untracked')],
+      {
+        sectionKey: 'repo\0harmonyArkTS/',
+        group: 'ignored',
+        isCollapsed: () => false,
+        rootDir: 'harmonyArkTS'
+      }
+    )
+    expect(
+      nodes.map((node) => (node.kind === 'dir' ? `d:${node.depth}:${node.path}:${node.count}` : `f:${node.depth}:${node.row.name}`))
+    ).toEqual(['d:0:cache:1', 'f:1:a.json', 'f:0:root.ts'])
+  })
+
   it('keeps an untracked directory row as a leaf and lists ancestor keys', () => {
     const nodes = buildScmFileNodes([row('notes/todo/', 'untracked')], {
       sectionKey: 'repo',
