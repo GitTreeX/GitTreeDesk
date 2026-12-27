@@ -191,6 +191,7 @@ function createHandlers(
     'workspace:pick': () => pickWorkspaceFolder(),
     'workspace:removeRecent': (request) => service.removeRecent(request.root),
     'git:status': (request) => service.getStatus(request),
+    'git:untrackedFiles': (request) => service.listUntrackedFiles(request),
     'git:stage': (request) => service.gitStage(request),
     'git:unstage': (request) => service.gitUnstage(request),
     'git:discard': (request) => service.gitDiscard(request),

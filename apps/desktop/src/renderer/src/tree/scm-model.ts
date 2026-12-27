@@ -90,6 +90,11 @@ export interface ScmModelOptions {
   untrackedLimitFor?: (key: string) => number
   /** "Ignored for now" patterns for a checkout; those changes count as absent. */
   ignoredFor?: (record: RepoRecord) => readonly string[]
+  /**
+   * Files inside an untracked directory reported as a collapsed entry by `git status`.
+   * `undefined` keeps the collapsed directory row until its contents are known.
+   */
+  untrackedChildrenFor?: (record: RepoRecord, dirPath: string) => readonly string[] | undefined
   /** Archived repositories stay out of Source Control until restored. */
   isArchived?: (record: RepoRecord) => boolean
   /**
@@ -154,6 +159,43 @@ function makeRow(group: ScmGroup, path: string, kind: ScmRowKind, origPath?: str
   }
 }
 
+/**
+ * Replaces an untracked directory entry (`dir/`) with the files inside it once they
+ * are known, so the tree shows the same `dir` → file hierarchy as staged changes.
+ */
+function expandUntracked(
+  record: RepoRecord,
+  paths: readonly string[],
+  childrenFor: ScmModelOptions['untrackedChildrenFor'],
+  ignored: ((path: string) => boolean) | null
+): string[] {
+  if (childrenFor === undefined) return paths as string[]
+  const expanded: string[] = []
+  const seen = new Set<string>()
+  const add = (path: string): void => {
+    if (seen.has(path)) return
+    seen.add(path)
+    expanded.push(path)
+  }
+  let changed = false
+  for (const path of paths) {
+    if (!path.endsWith('/')) {
+      add(path)
+      continue
+    }
+    const children = childrenFor(record, path)?.filter(
+      (child) => child.startsWith(path) && child !== path && !(ignored?.(child) ?? false)
+    )
+    if (children === undefined || children.length === 0) {
+      add(path)
+      continue
+    }
+    changed = true
+    for (const child of children) add(child)
+  }
+  return changed ? expanded : (paths as string[])
+}
+
 function byPath(rows: ScmRow[]): ScmRow[] {
   return rows.sort((a, b) => a.path.localeCompare(b.path))
 }
@@ -175,7 +217,18 @@ export function buildScmModel(options: ScmModelOptions): ScmRepoSection[] {
     const raw = options.statusFor(record)
     if (raw === null) continue
     const ignored = options.ignoredFor?.(record) ?? []
-    const status = ignored.length > 0 ? filterStatusByIgnored(raw, ignored) : raw
+    const ignoredMatches = ignored.length > 0 ? compileIgnoredPatterns(ignored) : null
+    const rawStatus = ignored.length > 0 ? filterStatusByIgnored(raw, ignored) : raw
+    const untrackedPaths = expandUntracked(
+      record,
+      rawStatus.untracked,
+      options.untrackedChildrenFor,
+      ignoredMatches
+    )
+    const status =
+      untrackedPaths === rawStatus.untracked
+        ? rawStatus
+        : { ...rawStatus, untracked: untrackedPaths }
 
     const key = checkoutKey(record)
     const counts: Record<ScmGroup, number> = {

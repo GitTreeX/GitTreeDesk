@@ -69,6 +69,10 @@ export const invokeSchemas = {
   }),
   'workspace:removeRecent': z.object({ root: pathString }),
   'git:status': z.object({ gitDir: pathString, refresh: z.boolean().optional() }),
+  'git:untrackedFiles': z.object({
+    gitDir: pathString,
+    dirs: z.array(repoRelPath).min(1).max(256)
+  }),
   'git:stage': z.object({ gitDir: pathString, paths: z.array(repoRelPath).min(1).max(1024) }),
   'git:unstage': z.object({ gitDir: pathString, paths: z.array(repoRelPath).min(1).max(1024) }),
   'git:discard': z.object({ gitDir: pathString, paths: z.array(repoRelPath).min(1).max(1024) }),

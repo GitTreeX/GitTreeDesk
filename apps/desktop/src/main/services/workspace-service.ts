@@ -69,6 +69,8 @@ import type {
   GitPushRequest,
   GitPushResult,
   GitPushResponse,
+  GitUntrackedFilesRequest,
+  GitUntrackedFilesResponse,
   GitRebaseInteractiveRequest,
   GitRebasePlanRequest,
   GitRebasePlanResponse,
@@ -193,6 +195,7 @@ import {
   listRemotes,
   listStashes,
   listSubmodules,
+  listUntrackedFiles,
   listWorktrees,
   loadRebasePlan,
   lockWorktree,
@@ -820,6 +823,17 @@ export class WorkspaceService {
       refresh: request.refresh === true
     })
     return { status }
+  }
+
+  /** Files inside untracked directories reported as collapsed entries by normal status. */
+  async listUntrackedFiles(request: GitUntrackedFilesRequest): Promise<GitUntrackedFilesResponse> {
+    const session = this.#requireSession()
+    const record = this.#requireCheckout(session, request.gitDir)
+    const paths = await listUntrackedFiles(record.path, request.dirs)
+    const patterns = this.#ignoredPatternsFor(record)
+    if (patterns.length === 0) return { paths }
+    const matches = compileIgnoredPatterns(patterns)
+    return { paths: paths.filter((path) => !matches(path)) }
   }
 
   #requireCheckout(session: WorkspaceSession, gitDir: string): RepoRecord {

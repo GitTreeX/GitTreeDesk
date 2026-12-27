@@ -9,7 +9,7 @@ import { resolveRepoDirs } from '../src/repo'
 import { runGitOrThrow } from '../src/run'
 import { discardWorktreePaths, stageAll, stagePaths, unstageAll, unstagePaths } from '../src/staging'
 import { listStashes } from '../src/stashes'
-import { readStatus } from '../src/status'
+import { listUntrackedFiles, readStatus } from '../src/status'
 import { listSubmodules } from '../src/submodules'
 import { probeGitVersion } from '../src/version'
 import { listWorktrees } from '../src/worktrees'
@@ -380,6 +380,24 @@ describe('staging operations against a real repository', () => {
       const status = await readStatus({ repoPath: repo })
       expect(status.staged.map((change) => change.path)).toEqual(['a[1].txt'])
       expect(status.untracked).toEqual(['a1.txt'])
+    },
+    30_000
+  )
+
+  it(
+    'lists files under collapsed untracked directories without ignored files',
+    async () => {
+      const repo = await initRepo()
+      await commit(repo, 'initial')
+      await write(repo, '.gitignore', '*.log\n')
+      await write(repo, '.gitreedesk/workspace.json', '{}\n')
+      await write(repo, '.gitreedesk/debug.log', 'ignored\n')
+      await write(repo, 'notes/中文 文档.md', 'hello\n')
+
+      expect(await listUntrackedFiles(repo, ['.gitreedesk/', 'notes/'])).toEqual([
+        '.gitreedesk/workspace.json',
+        'notes/中文 文档.md'
+      ])
     },
     30_000
   )

@@ -107,6 +107,18 @@ export interface GitIgnoreRequest {
   path: string
 }
 
+export interface GitUntrackedFilesRequest {
+  /** Checkout key: the record's git dir. */
+  gitDir: string
+  /** Repo-relative untracked directories (trailing slash) to expand. */
+  dirs: string[]
+}
+
+export interface GitUntrackedFilesResponse {
+  /** Repo-relative untracked files under the requested directories. */
+  paths: string[]
+}
+
 export interface FsWatchRequest {
   path: string
 }
@@ -1357,6 +1369,7 @@ export interface InvokeMap {
   'workspace:pick': { request: undefined; response: { path: string | null } }
   'workspace:removeRecent': { request: WorkspaceRemoveRecentRequest; response: null }
   'git:status': { request: GitStatusRequest; response: { status: RepoStatus } }
+  'git:untrackedFiles': { request: GitUntrackedFilesRequest; response: GitUntrackedFilesResponse }
   'git:stage': { request: GitPathsRequest; response: null }
   'git:unstage': { request: GitPathsRequest; response: null }
   'git:discard': { request: GitPathsRequest; response: null }
@@ -1531,6 +1544,7 @@ export const INVOKE_CHANNELS = [
   'workspace:pick',
   'workspace:removeRecent',
   'git:status',
+  'git:untrackedFiles',
   'git:stage',
   'git:unstage',
   'git:discard',

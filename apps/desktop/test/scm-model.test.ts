@@ -95,6 +95,33 @@ describe('buildScmModel', () => {
     expect(section?.groups[1]?.rows[0]?.kind).toBe('added')
   })
 
+  it('expands a collapsed untracked directory into its files and folder path', () => {
+    const repo = record({ path: '/ws/app' })
+    const model = buildScmModel(
+      options({
+        records: [repo],
+        statusFor: () =>
+          status({
+            untracked: ['.gitreedesk/', 'loose.txt']
+          }),
+        ignoredFor: () => ['.gitreedesk/private.log'],
+        untrackedChildrenFor: (_record, dir) =>
+          dir === '.gitreedesk/'
+            ? ['.gitreedesk/workspace.json', '.gitreedesk/private.log']
+            : undefined
+      })
+    )
+    const section = model[0]
+    expect(section?.counts.untracked).toBe(2)
+    expect(pathsOf(section?.groups[0]?.rows)).toEqual(['.gitreedesk/workspace.json', 'loose.txt'])
+    expect(section?.groups[0]?.rows[0]).toMatchObject({
+      group: 'untracked',
+      name: 'workspace.json',
+      dir: '.gitreedesk',
+      letter: 'U'
+    })
+  })
+
   it('hides clean repositories and keeps reproducibility of the checkout key', () => {
     const clean = record({ path: '/ws/lib' })
     const dirty = record({ path: '/ws/app' })

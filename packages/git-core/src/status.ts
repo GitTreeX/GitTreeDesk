@@ -124,6 +124,23 @@ export function parseStatusV2(stdout: string): ParsedStatus {
   return { head, upstream, staged, unstaged, untracked, conflicted }
 }
 
+/**
+ * Files Git reports as untracked under the given repository-relative directories
+ * (nested repositories are reported as directory entries ending with `/`).
+ */
+export async function listUntrackedFiles(
+  repoPath: string,
+  dirs: readonly string[],
+  options: { signal?: AbortSignal } = {}
+): Promise<string[]> {
+  if (dirs.length === 0) return []
+  const result = await runGitOrThrow(
+    ['ls-files', '--others', '--exclude-standard', '-z', '--', ...dirs],
+    { cwd: repoPath, signal: options.signal }
+  )
+  return result.stdout.split('\0').filter((path) => path.length > 0)
+}
+
 export interface ReadStatusOptions {
   repoPath: string
   /** Per-worktree git dir; resolved on demand when omitted. */

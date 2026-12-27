@@ -178,6 +178,13 @@ export function ScmView(): JSX.Element {
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
   const [cursorId, setCursorId] = useState<string | null>(null)
   const [untrackedLimits, setUntrackedLimits] = useState<ReadonlyMap<string, number>>(new Map())
+  const [untrackedChildren, setUntrackedChildren] = useState<ReadonlyMap<string, readonly string[]>>(
+    new Map()
+  )
+  const untrackedFetched = useRef(new Map<string, RepoStatus>())
+  const untrackedPending = useRef(new Map<string, RepoStatus>())
+  const statusesRef = useRef(statuses)
+  statusesRef.current = statuses
   const [menu, setMenu] = useState<ScmMenuState | null>(null)
   const [discardRows, setDiscardRows] = useState<FlatItem[] | null>(null)
   const [scrollTarget, setScrollTarget] = useState<string | null>(null)
@@ -208,6 +215,73 @@ export function ScmView(): JSX.Element {
     [descriptor]
   )
 
+  // Normal status collapses untracked directories to one entry (`dir/`). Resolve their
+  // files so Source Control shows the same directory → file hierarchy as staged changes.
+  useEffect(() => {
+    const fetched = untrackedFetched.current
+    const pending = untrackedPending.current
+    const active = new Set<string>()
+    const jobs: Array<{ record: RepoRecord; status: RepoStatus; dirs: string[] }> = []
+    for (const record of records) {
+      if (record.gitDir === '') continue
+      const status = statuses.get(record.gitDir)?.status
+      if (status === undefined) continue
+      const dirs = status.untracked.filter((path) => path.endsWith('/'))
+      if (dirs.length === 0) continue
+      const stale: string[] = []
+      for (const dir of dirs) {
+        const key = `${record.gitDir}\0${dir}`
+        active.add(key)
+        if (fetched.get(key) !== status && pending.get(key) !== status) stale.push(dir)
+      }
+      if (stale.length > 0) jobs.push({ record, status, dirs: stale })
+    }
+    for (const key of [...fetched.keys()]) if (!active.has(key)) fetched.delete(key)
+    setUntrackedChildren((current) => {
+      let changed = false
+      const next = new Map(current)
+      for (const key of [...next.keys()]) {
+        if (active.has(key)) continue
+        next.delete(key)
+        changed = true
+      }
+      return changed ? next : current
+    })
+    for (const job of jobs) {
+      const keys = job.dirs.map((dir) => `${job.record.gitDir}\0${dir}`)
+      for (const key of keys) pending.set(key, job.status)
+      void api
+        .invoke('git:untrackedFiles', { gitDir: job.record.gitDir, dirs: job.dirs })
+        .then((result) => {
+          for (const key of keys) if (pending.get(key) === job.status) pending.delete(key)
+          if (statusesRef.current.get(job.record.gitDir)?.status !== job.status) return
+          for (const key of keys) fetched.set(key, job.status)
+          setUntrackedChildren((current) => {
+            let changed = false
+            const next = new Map(current)
+            for (const dir of job.dirs) {
+              const key = `${job.record.gitDir}\0${dir}`
+              const children = result.paths.filter((path) => path.startsWith(dir) && path !== dir)
+              const previous = next.get(key)
+              if (
+                previous !== undefined &&
+                previous.length === children.length &&
+                previous.every((value, index) => value === children[index])
+              ) {
+                continue
+              }
+              next.set(key, children)
+              changed = true
+            }
+            return changed ? next : current
+          })
+        })
+        .catch(() => {
+          for (const key of keys) if (pending.get(key) === job.status) pending.delete(key)
+        })
+    }
+  }, [records, statuses])
+
   const sections = useMemo(
     () =>
       buildScmModel({
@@ -219,6 +293,8 @@ export function ScmView(): JSX.Element {
         untrackedLimitFor: (key) => untrackedLimits.get(key) ?? UNTRACKED_PAGE,
         ignoredFor: ignoredPatternsFor,
         isArchived,
+        untrackedChildrenFor: (record, dirPath) =>
+          untrackedChildren.get(`${record.gitDir}\0${dirPath}`),
         quickFilter,
         query
       }),
@@ -229,6 +305,7 @@ export function ScmView(): JSX.Element {
       tree.scmOnlySelected,
       tree.scmGroups,
       untrackedLimits,
+      untrackedChildren,
       ignoredPatternsFor,
       isArchived,
       quickFilter,
