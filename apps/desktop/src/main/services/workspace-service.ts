@@ -233,7 +233,6 @@ import {
   rebaseInteractive,
   rebaseOnto,
   removeRemote,
-  removeWorktree,
   renameBranch,
   resetRepo,
   resolveConflict,
@@ -279,6 +278,7 @@ import {
   type SettingsChange
 } from '@gitreedesk/store'
 import { ServiceError } from './errors'
+import { trashWorktreeDirectory } from './worktree-trash'
 import { recordScan, recordStatusRead, recordWarm } from '../perf-metrics'
 
 const toPosix = (value: string): string => value.replace(/\\/g, '/')
@@ -426,6 +426,8 @@ export interface WorkspaceServiceOptions {
   watchBackend?: WatchBackend | null
   /** Max age of a cached status included in the open response. */
   statusTtlMs?: number
+  /** Injected in tests; moves a worktree folder as one unit to the OS trash. */
+  trashWorktreeDirectory?: (path: string) => Promise<void>
   emit?: (event: WorkspaceServiceEvent) => void
 }
 
@@ -439,6 +441,7 @@ export class WorkspaceService {
   readonly #ownsPool: boolean
   readonly #watchBackend: WatchBackend | null | undefined
   readonly #statusTtlMs: number | undefined
+  readonly #trashWorktreeDirectory: (path: string) => Promise<void>
   readonly #emit: (event: WorkspaceServiceEvent) => void
   readonly #db: ReturnType<typeof openCacheDatabase>
   readonly #workspaces: WorkspaceStore
@@ -472,6 +475,7 @@ export class WorkspaceService {
     this.#pool = options.pool ?? new GitPool()
     this.#watchBackend = options.watchBackend
     this.#statusTtlMs = options.statusTtlMs
+    this.#trashWorktreeDirectory = options.trashWorktreeDirectory ?? trashWorktreeDirectory
     this.#emit = options.emit ?? ((): void => undefined)
 
     this.#db = openCacheDatabase(join(options.userDataDir, 'cache.db'))
@@ -1690,6 +1694,9 @@ async restoreLast(): Promise<WorkspaceRestoreResponse> {
     // fails on Windows.
     const main = session.registry.all.find((row) => row.gitDir === row.id && row.id === record.id)
     const repoPath = main?.path ?? record.path
+    if (target.bare || this.#pathKey(target.path) === this.#pathKey(repoPath)) {
+      throw new ServiceError('invalid-request', 'The main working tree cannot be removed')
+    }
     const response = await this.#gitOperation(record, async () => {
       if (target.locked !== null) {
         throw new ServiceError('worktree-locked', `Worktree "${target.path}" is locked; unlock it first`)
@@ -1720,7 +1727,12 @@ async restoreLast(): Promise<WorkspaceRestoreResponse> {
       } else if (request.force === true && target.sha !== null) {
         backup = await createBackupRef({ repoPath, op: 'worktree-remove', target: target.sha })
       }
-      await removeWorktree({ repoPath, path: target.path, force: request.force === true })
+      // Delete the folder as a whole (including ignored content such as node_modules),
+      // then drop its git worktree registration.
+      if (await pathExists(target.path)) {
+        await this.#trashWorktreeDirectory(target.path)
+      }
+      await pruneWorktrees({ repoPath })
       if (request.deleteBranch === true && branch !== null) {
         await deleteBranch(repoPath, branch, { force: !branchMerged })
       }

@@ -76,6 +76,7 @@ function service(userDataDir: string, events: WorkspaceServiceEvent[]): Workspac
     userDataDir,
     pool: pool(),
     watchBackend: null,
+    trashWorktreeDirectory: removeDir,
     emit: (event) => {
       events.push(event)
     }
@@ -1137,6 +1138,9 @@ describe('worktree operations', () => {
       expect((await git(repo, ['worktree', 'list'])).trim()).toContain('linked')
 
       await writeFile(join(outside, 'notes.txt'), 'wip\n')
+      // Ignored content such as node_modules goes away with the whole folder.
+      await mkdir(join(outside, 'node_modules', 'dep'), { recursive: true })
+      await writeFile(join(outside, 'node_modules', 'dep', 'index.js'), 'module.exports = 1\n')
       await expect(instance.gitWorktreeRemove({ gitDir, path: outside })).rejects.toMatchObject({
         code: 'worktree-dirty'
       })
@@ -1144,6 +1148,8 @@ describe('worktree operations', () => {
       const removed = await instance.gitWorktreeRemove({ gitDir, path: outside, force: true })
       expect(removed.backup?.op).toBe('worktree-remove')
       expect(removed.undo).toMatchObject({ op: 'worktree-remove' })
+      expect(existsSync(outside)).toBe(false)
+      expect(existsSync(join(outside, 'node_modules'))).toBe(false)
 
       const dropped = events.flatMap((event) => (event.type === 'reposChanged' ? event.diff.removed : []))
       expect(dropped.map((entry) => entry.path)).toContain(record?.path)
