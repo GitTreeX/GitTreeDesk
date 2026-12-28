@@ -96,6 +96,8 @@ export interface OperationsValue {
   closeDialog: () => void
   /** Fetch one repository (toast) or several (output panel summary). */
   fetchRepos: (records: readonly RepoRecord[]) => void
+  /** Fetch every active repository at once; archived and ignored ones are skipped. */
+  fetchAllRepos: () => void
   /** Pull one repository (toast) or several (output panel summary). */
   pullRepos: (records: readonly RepoRecord[]) => void
   /**

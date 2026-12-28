@@ -1,4 +1,10 @@
-import type { RepoRecord, RepoStatus, WorkspaceGroup } from '@gitreedesk/shared'
+import {
+  repoStateOf,
+  type RepoRecord,
+  type RepoStatus,
+  type WorkspaceConfig,
+  type WorkspaceGroup
+} from '@gitreedesk/shared'
 import { matchesAnyGlob } from './glob'
 
 export type RepoScope = 'all' | 'active' | 'disabled'
@@ -352,4 +358,25 @@ function pushRepoRow(
 /** Checkout key used by the SCM selection: the git dir, or the path when unresolved. */
 export function checkoutKey(record: RepoRecord): string {
   return record.gitDir.length > 0 ? record.gitDir : record.path
+}
+
+/**
+ * Targets of the one-click "Fetch all": active checkouts with a git dir, one
+ * record per repository because worktrees share refs with their main checkout.
+ * Archived and ignored repositories are skipped.
+ */
+export function fetchAllTargets(
+  records: readonly RepoRecord[],
+  config: Pick<WorkspaceConfig, 'archivedRepos' | 'ignoredRepos'> | null | undefined
+): RepoRecord[] {
+  const seen = new Map<string, RepoRecord>()
+  for (const record of records) {
+    if (record.gitDir.length === 0) continue
+    if (repoStateOf(config, record.relPath) !== 'active') continue
+    const current = seen.get(record.id)
+    if (current === undefined || (current.kind === 'worktree' && record.kind !== 'worktree')) {
+      seen.set(record.id, record)
+    }
+  }
+  return [...seen.values()]
 }

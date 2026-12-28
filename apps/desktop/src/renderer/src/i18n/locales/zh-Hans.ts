@@ -62,7 +62,9 @@ export const zhHansResource: TranslationResource = {
     selectAll: '全选所有仓库',
     selectNone: '全不选',
     chooseVisible: '选择展示的仓库',
-    exitSelection: '完成选择'
+    exitSelection: '完成选择',
+    fetchAll: '获取全部',
+    fetchAllHint: '获取全部活跃仓库；已归档和已忽略的仓库会跳过'
   },
   explorer: {
     empty: '此文件夹为空',

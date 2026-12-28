@@ -35,7 +35,7 @@ import { WorkspaceProvider, useWorkspace } from './contexts/workspace'
 import { installButtonTooltips } from './lib/button-tooltips'
 import { nextTheme } from './theme'
 import { allColumns, findColumn } from './shell/layout-model'
-import { checkoutKey } from './tree/repos-model'
+import { checkoutKey, fetchAllTargets } from './tree/repos-model'
 
 /** Keeps quick restores from flashing the message; slower ones still show it. */
 function RestoringSplash(): JSX.Element {
@@ -265,7 +265,7 @@ function AppRoot(): JSX.Element {
       }
       withRepo((record) => operations.fetchRepos([record]))
     },
-    gitFetchAll: () => operations.fetchRepos(workspace.descriptor?.records ?? []),
+    gitFetchAll: () => operations.fetchAllRepos(),
     gitPull: () => {
       withRepo(async (record) => {
         const target = await resolveSyncTarget(record)
@@ -290,6 +290,8 @@ function AppRoot(): JSX.Element {
       withRepo((record) => operations.updateSubmodules(record), hasSubmodules),
     gitHasTarget: () => eligibleRecords().length > 0,
     gitHasRepos: () => (workspace.descriptor?.records.length ?? 0) > 0,
+    gitCanFetchAll: () =>
+      fetchAllTargets(workspace.descriptor?.records ?? [], workspace.descriptor?.config).length > 0,
     gitHasGraph: () => eligibleRecords().some((record) => record.gitDir.length > 0),
     gitHasSubmodules: () => eligibleRecords().some((record) => hasSubmodules(record)),
     gitCanSync: () => eligibleRecords().some((record) => nonBare(record)),

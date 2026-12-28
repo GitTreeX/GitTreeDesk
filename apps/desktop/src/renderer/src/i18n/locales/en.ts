@@ -60,7 +60,9 @@ const en = {
     selectAll: 'Select all repositories',
     selectNone: 'Select no repositories',
     chooseVisible: 'Choose visible repositories',
-    exitSelection: 'Done selecting'
+    exitSelection: 'Done selecting',
+    fetchAll: 'Fetch all',
+    fetchAllHint: 'Fetch every active repository; archived and ignored repositories are skipped'
   },
   explorer: {
     empty: 'This folder is empty',

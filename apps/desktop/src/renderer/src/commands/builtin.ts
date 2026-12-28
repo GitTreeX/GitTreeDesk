@@ -133,6 +133,7 @@ export interface BuiltinContext {
   gitUpdateSubmodules: () => void
   gitHasTarget: () => boolean
   gitHasRepos: () => boolean
+  gitCanFetchAll: () => boolean
   gitCanSync: () => boolean
   gitHasWorktree: () => boolean
   gitHasSubmodules: () => boolean
@@ -449,7 +450,7 @@ export function createBuiltinCommands(get: () => BuiltinContext): CommandDefinit
       id: COMMAND_IDS.fetchAll,
       titleKey: 'commands.fetchAll',
       categoryKey: 'commands.categories.git',
-      enabled: () => get().gitHasRepos(),
+      enabled: () => get().gitCanFetchAll(),
       run: () => get().gitFetchAll()
     },
     {

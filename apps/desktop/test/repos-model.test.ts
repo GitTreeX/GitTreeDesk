@@ -3,6 +3,7 @@ import type { RepoRecord, RepoStatus } from '@gitreedesk/shared'
 import {
   buildReposTree,
   checkoutKey,
+  fetchAllTargets,
   isAheadBehind,
   isDirty,
   isSubmoduleRecord,
@@ -408,5 +409,46 @@ describe('tree navigation', () => {
     expect(seekSelectable(rows, 0, 1, isSelectable)).toBe(1)
     expect(seekSelectable(rows, 3, -1, isSelectable)).toBe(3)
     expect(seekSelectable([{ selectable: false }], 0, 1, isSelectable)).toBe(-1)
+  })
+})
+
+describe('fetchAllTargets', () => {
+  const config = { archivedRepos: ['legacy'], ignoredRepos: ['vendor'] }
+
+  it('includes only active repositories', () => {
+    const records = [
+      record({ path: '/ws/api-server' }),
+      record({ path: '/ws/legacy' }),
+      record({ path: '/ws/vendor/lib' }),
+      record({ path: '/ws/pending', gitDir: '' })
+    ]
+    expect(fetchAllTargets(records, config).map((entry) => entry.name)).toEqual(['api-server'])
+  })
+
+  it('matches archived and ignored patterns against nested paths', () => {
+    const records = [
+      record({ path: '/ws/group/legacy' }),
+      record({ path: '/ws/vendor/nested/lib' }),
+      record({ path: '/ws/group/app' })
+    ]
+    const scoped = { archivedRepos: ['group/legacy*'], ignoredRepos: ['vendor/**'] }
+    expect(fetchAllTargets(records, scoped).map((entry) => entry.name)).toEqual(['app'])
+  })
+
+  it('fetches a shared repository once, preferring the main checkout', () => {
+    const main = record({ path: '/ws/app', name: 'app' })
+    const worktree = record({ path: '/ws/app-wt', name: 'app-wt', kind: 'worktree', id: main.id })
+    expect(fetchAllTargets([worktree, main], config)).toEqual([main])
+  })
+
+  it('uses an active worktree when the main checkout is archived', () => {
+    const main = record({ path: '/ws/legacy', name: 'legacy' })
+    const worktree = record({ path: '/ws/legacy-wt', name: 'legacy-wt', kind: 'worktree', id: main.id })
+    expect(fetchAllTargets([main, worktree], config)).toEqual([worktree])
+  })
+
+  it('treats every repository as active without workspace config', () => {
+    const records = [record({ path: '/ws/a' }), record({ path: '/ws/b' })]
+    expect(fetchAllTargets(records, null).map((entry) => entry.name)).toEqual(['a', 'b'])
   })
 })

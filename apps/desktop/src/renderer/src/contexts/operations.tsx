@@ -40,6 +40,7 @@ import {
   stashNotice
 } from '../lib/reporting'
 import { notify, notifyError } from '../notify'
+import { fetchAllTargets } from '../tree/repos-model'
 import { useUiState } from '../use-ui-state'
 import { useTreeUi } from './tree'
 import { useSubmodules } from './submodules'
@@ -832,6 +833,10 @@ export function OperationsProvider({ children }: { children: ReactNode }): JSX.E
     [applyResults, failEntry, followTags, prune, startEntry, t]
   )
 
+  const fetchAllRepos = useCallback(() => {
+    fetchRepos(fetchAllTargets(descriptor?.records ?? [], descriptor?.config))
+  }, [descriptor, fetchRepos])
+
   const pullRepos = useCallback(
     (records: readonly RepoRecord[]) => {
       const targets = dedupeCheckouts(records)
@@ -1014,6 +1019,7 @@ export function OperationsProvider({ children }: { children: ReactNode }): JSX.E
       openBlockedOperation,
       closeDialog,
       fetchRepos,
+      fetchAllRepos,
       pullRepos,
       pushBranch,
       pushToRemotes,
@@ -1058,6 +1064,7 @@ export function OperationsProvider({ children }: { children: ReactNode }): JSX.E
       openBlockedOperation,
       closeDialog,
       fetchRepos,
+      fetchAllRepos,
       pullRepos,
       pushBranch,
       pushToRemotes,

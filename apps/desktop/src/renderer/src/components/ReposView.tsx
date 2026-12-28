@@ -18,6 +18,7 @@ import { useRepoStates } from '../use-repo-states'
 import {
   buildReposTree,
   checkoutKey,
+  fetchAllTargets,
   hasActiveFilters,
   type PendingSubmodule,
   type RepoNode,
@@ -649,9 +650,11 @@ function ReposToolbar({
   const { t } = useTranslation()
   const { descriptor } = useWorkspace()
   const tree = useTreeUi()
+  const operations = useOperations()
   const records = descriptor?.records ?? NO_RECORDS
   const { ignoredPatterns, restoreIgnored } = useRepoStates()
   const [ignoredOpen, setIgnoredOpen] = useState(false)
+  const canFetchAll = fetchAllTargets(records, descriptor?.config).length > 0
 
   const chips: readonly { key: 'dirty' | 'aheadBehind' | 'worktrees'; label: string }[] = [
     { key: 'dirty', label: t('filters.dirty') },
@@ -745,6 +748,16 @@ function ReposToolbar({
                 {t('repoStates.ignoredList', { count: ignoredPatterns.length })}
               </button>
             )}
+            <button
+              type="button"
+              disabled={!canFetchAll}
+              title={t('repos.fetchAllHint')}
+              aria-label={t('repos.fetchAllHint')}
+              className="whitespace-nowrap rounded border border-line px-1.5 py-0.5 text-xs text-muted hover:bg-ink/5 hover:text-ink disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-muted"
+              onClick={() => operations.fetchAllRepos()}
+            >
+              {t('repos.fetchAll')}
+            </button>
             <button
               type="button"
               title={t('repos.chooseVisibleHint')}
