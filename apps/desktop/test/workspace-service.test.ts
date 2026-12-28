@@ -1216,7 +1216,9 @@ describe('worktree operations', () => {
       const userData = await tempDir('gtd-svc-data-')
       const repo = join(root, 'api-server')
       await initRepo(repo)
-      await writeFile(join(repo, '.gitignore'), 'node_modules/\ndist/\n')
+      // No trailing slash: on POSIX the linked node_modules is a symlink, which
+      // `node_modules/` would not match, leaving the worktree dirty.
+      await writeFile(join(repo, '.gitignore'), 'node_modules\ndist/\n')
       await commitAll(repo, 'ignore dependencies and build output')
 
       const mainModules = join(repo, 'node_modules')
