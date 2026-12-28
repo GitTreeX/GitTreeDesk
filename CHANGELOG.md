@@ -3,6 +3,32 @@
 English is canonical; [简体中文](CHANGELOG.zh-CN.md) is the synced mirror.
 Archives for every version are published on the [releases page](https://github.com/GitTreeX/GitTreeDesk/releases).
 
+## 0.5.0-alpha.1
+
+**Workspace and session restore**
+
+- Restore the last opened workspace after a reload or restart.
+- Restore editor tabs and workbench view state, along with terminal tabs bound to the workspace.
+- Opening from cache no longer waits on background validation or watcher startup.
+
+**Source Control**
+
+- Quick filters show live counts, and folders can be staged from their tree rows with the same hover actions as files.
+- Ignored changes now appear as a repository tree that distinguishes folders, files and rules; ignored folders start collapsed and ignored files are listed once.
+- Ignored file previews open in the italic preview tab.
+- Untracked folders show their nested files; locating a clean file or a nested repository no longer fails when filters hide it or moves focus to another view.
+
+**Explorer and repositories**
+
+- Ignore the clicked repository or folder from its context menu; ignored ordinary folders keep a normal muted folder icon, and repository folders get a dedicated folder-branch icon.
+- Copy a repository, file or folder name from context menus.
+- Repository filters now also apply to nested checkouts below a matched folder.
+
+**Worktrees**
+
+- Remove a worktree and delete its branch in one action, with confirmations for dirty worktrees and unmerged branches.
+- Removing a worktree deletes the whole folder as one unit — on Windows it goes to the Recycle Bin as a single folder — including ignored content and pnpm-style junctioned `node_modules`, without touching the main checkout's dependencies. Large folders use the system progress dialog; cancelling stops the removal and reports an error without pruning the worktree registration.
+
 ## 0.5.0-alpha.0
 
 **Source Control**
