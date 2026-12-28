@@ -1,5 +1,5 @@
 import { existsSync, realpathSync } from 'node:fs'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -1205,6 +1205,68 @@ describe('worktree operations', () => {
       expect(forced.backup?.sha).toBe(topicSha)
       expect((await git(repo, ['branch', '--list', 'feature/topic'])).trim()).toBe('')
       expect((await git(repo, ['worktree', 'list'])).trim()).not.toContain('api-server_topic')
+    },
+    60_000
+  )
+
+  it(
+    'removes a real worktree folder with a node_modules junction through the OS trash',
+    async () => {
+      const root = await tempDir('gtd-svc-wt-real-')
+      const userData = await tempDir('gtd-svc-data-')
+      const repo = join(root, 'api-server')
+      await initRepo(repo)
+      await writeFile(join(repo, '.gitignore'), 'node_modules/\ndist/\n')
+      await commitAll(repo, 'ignore dependencies and build output')
+
+      const mainModules = join(repo, 'node_modules')
+      await mkdir(join(mainModules, 'dep'), { recursive: true })
+      await writeFile(join(mainModules, 'dep', 'keep.txt'), 'keep\n')
+
+      // No injected remover: this exercises the real folder deletion path.
+      const events: WorkspaceServiceEvent[] = []
+      const instance = new WorkspaceService({
+        userDataDir: userData,
+        pool: pool(),
+        watchBackend: null,
+        emit: (event) => {
+          events.push(event)
+        }
+      })
+      services.push(instance)
+      const descriptor = await instance.open(root)
+      const gitDir = descriptor.records[0]?.gitDir ?? ''
+
+      const target = join(root, '__worktree__', 'api-server_recycled')
+      await instance.gitWorktreeAdd({ gitDir, path: target, newBranch: 'feature/recycled' })
+      const targetPath = real(target)
+      await mkdir(join(target, 'apps', 'desktop'), { recursive: true })
+      await mkdir(join(target, 'dist'), { recursive: true })
+      await writeFile(join(target, 'dist', 'bundle.js'), 'built\n')
+      // pnpm-style linked dependencies live in the worktree as junctions.
+      await symlink(
+        mainModules,
+        join(target, 'apps', 'desktop', 'node_modules'),
+        process.platform === 'win32' ? 'junction' : 'dir'
+      )
+
+      const removed = await instance.gitWorktreeRemove({
+        gitDir,
+        path: target,
+        deleteBranch: true
+      })
+      expect(removed.undo).toMatchObject({ op: 'worktree-remove' })
+      expect(existsSync(target)).toBe(false)
+      expect(existsSync(join(target, 'apps', 'desktop', 'node_modules'))).toBe(false)
+      expect(existsSync(join(target, 'dist'))).toBe(false)
+      // The junction target in the main checkout must remain intact.
+      expect(await readFile(join(mainModules, 'dep', 'keep.txt'), 'utf8')).toBe('keep\n')
+      expect((await git(repo, ['worktree', 'list'])).trim()).not.toContain('api-server_recycled')
+      expect((await git(repo, ['branch', '--list', 'feature/recycled'])).trim()).toBe('')
+      const dropped = events
+        .flatMap((event) => (event.type === 'reposChanged' ? event.diff.removed : []))
+        .map((entry) => entry.path)
+      expect(dropped).toContain(targetPath)
     },
     60_000
   )
