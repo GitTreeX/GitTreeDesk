@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
-import { rm } from 'node:fs/promises'
-import { normalize } from 'node:path'
+import { lstat, readdir, rm, rmdir, unlink } from 'node:fs/promises'
+import { join, normalize } from 'node:path'
 import { ServiceError } from './errors'
 
 /**
@@ -57,8 +57,50 @@ if ($code -ne 0) {
 }
 `
 
+/**
+ * Removes symlinks and directory junctions (such as a worktree's pnpm-linked
+ * node_modules) without following them, so the target in the main checkout is
+ * untouched. The shell's recycle operation leaves these reparse points behind.
+ */
+async function removeReparseLinks(dir: string): Promise<void> {
+  let entries
+  try {
+    entries = await readdir(dir, { withFileTypes: true })
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return
+    throw error
+  }
+  for (const entry of entries) {
+    const full = join(dir, entry.name)
+    let stats
+    try {
+      stats = await lstat(full)
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue
+      throw error
+    }
+    if (stats.isSymbolicLink()) {
+      try {
+        await unlink(full)
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code
+        if (code === 'EPERM' || code === 'EISDIR') await rmdir(full)
+        else throw error
+      }
+    } else if (stats.isDirectory()) {
+      await removeReparseLinks(full)
+    }
+  }
+}
+
 async function recycleFolderOnWindows(path: string): Promise<void> {
   const target = normalize(path)
+  try {
+    await removeReparseLinks(target)
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    throw new ServiceError('fs-failed', `Could not detach linked folders in the worktree: ${message}`)
+  }
   const encoded = Buffer.from(RECYCLE_SCRIPT, 'utf16le').toString('base64')
   await new Promise<void>((resolve, reject) => {
     const child = spawn(
