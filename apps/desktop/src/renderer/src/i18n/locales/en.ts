@@ -1045,6 +1045,7 @@ const en = {
       editMany: 'Edit {{count}} Commits…',
       copySha: 'Copy Short SHA',
       copyFullSha: 'Copy Full SHA',
+      copyMessage: 'Copy Commit Message',
       copyRef: 'Copy Ref Name',
       copyStash: 'Copy Stash Ref',
       applyStash: 'Apply Stash',

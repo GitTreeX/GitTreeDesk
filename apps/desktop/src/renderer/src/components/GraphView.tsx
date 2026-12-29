@@ -897,6 +897,14 @@ function RepoGraphView({ tab }: { tab: GraphTab }): JSX.Element | null {
         ]
       })
       items.push({
+        label: t('graph.menu.copyMessage'),
+        onSelect: () => {
+          const info = baseCommits.find((commit) => commit.sha === single.sha)
+          if (info === undefined) return
+          copyText(info.body === '' ? info.subject : `${info.subject}\n\n${info.body}`)
+        }
+      })
+      items.push({
         label: t('graph.menu.copyRef'),
         disabled: refName === null,
         onSelect: () => {
@@ -940,6 +948,7 @@ function RepoGraphView({ tab }: { tab: GraphTab }): JSX.Element | null {
     return items
   }, [
     applyStash,
+    baseCommits,
     checkoutBranch,
     checkoutCommit,
     compareBase,

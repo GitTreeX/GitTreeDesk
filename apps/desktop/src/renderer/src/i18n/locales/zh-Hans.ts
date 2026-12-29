@@ -1028,6 +1028,7 @@ export const zhHansResource: TranslationResource = {
       editMany: '编辑 {{count}} 个提交…',
       copySha: '复制短 SHA',
       copyFullSha: '复制完整 SHA',
+      copyMessage: '复制提交信息',
       copyRef: '复制引用名',
       copyStash: '复制贮藏引用',
       applyStash: '应用贮藏',
