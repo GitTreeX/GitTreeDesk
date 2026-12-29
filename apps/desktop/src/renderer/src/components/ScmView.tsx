@@ -1020,9 +1020,20 @@ export function ScmView(): JSX.Element {
     onSelect: () => terminal.open(path)
   })
 
+  const revealPath = (path: string): void => {
+    void api.invoke('fs:reveal', { path }).catch((error: unknown) => {
+      notifyError(error instanceof Error ? error.message : String(error))
+    })
+  }
+
   const repoMenuItems = (section: ScmRepoSection): ContextMenuItem[] => [
     ...locateItems(section.record.path, section.record),
-    { ...terminalItem(section.record.path, section.record), divider: true }
+    {
+      label: t('menu.reveal'),
+      divider: true,
+      onSelect: () => revealPath(section.record.path)
+    },
+    terminalItem(section.record.path, section.record)
   ]
 
   const menuItems = (item: FlatItem): ContextMenuItem[] => {
