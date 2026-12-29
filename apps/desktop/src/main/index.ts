@@ -4,7 +4,13 @@ import { join } from 'node:path'
 import type { HostCommandId } from '@gitreedesk/shared'
 import { createEventBroadcaster, registerIpcHandlers, type IpcBridge } from './ipc'
 import { installFileLogger } from './logger'
-import { installApplicationMenu, resolveShellLocale, type ShellLocale } from './menu'
+import {
+  installApplicationMenu,
+  resolveMenuAccelerators,
+  resolveShellLocale,
+  type MenuAccelerators,
+  type ShellLocale
+} from './menu'
 import { CommitMessageService } from './services/commit-message'
 import { SecretsStore, type SecretCodec } from './services/secrets'
 import { TerminalService } from './services/terminal'
@@ -122,14 +128,26 @@ if (!app.requestSingleInstanceLock()) {
 
     const broadcaster = createEventBroadcaster()
     let shellLocale: ShellLocale = 'en'
-    const syncShellLocale = async (): Promise<void> => {
+    let menuAccelerators: MenuAccelerators = resolveMenuAccelerators()
+    const syncShellMenu = async (): Promise<void> => {
       if (service === null) return
       try {
-        const { value } = await service.settingsGetEffective(['locale'])
-        const next = resolveShellLocale(value)
-        if (next === shellLocale) return
-        shellLocale = next
-        installApplicationMenu(shellLocale, sendCommand)
+        const [{ value }, { overrides }] = await Promise.all([
+          service.settingsGetEffective(['locale']),
+          service.keybindingsGet()
+        ])
+        const nextLocale = resolveShellLocale(value)
+        const nextAccelerators = resolveMenuAccelerators(overrides)
+        if (
+          nextLocale === shellLocale &&
+          nextAccelerators.commandPalette === menuAccelerators.commandPalette &&
+          nextAccelerators.quickOpen === menuAccelerators.quickOpen
+        ) {
+          return
+        }
+        shellLocale = nextLocale
+        menuAccelerators = nextAccelerators
+        installApplicationMenu(shellLocale, sendCommand, menuAccelerators)
       } catch {
         // The service is disposed during shutdown; the menu no longer matters.
       }
@@ -140,7 +158,10 @@ if (!app.requestSingleInstanceLock()) {
       emit: (event) => {
         broadcaster.handle(event)
         if (event.type === 'settingsChanged' && event.change.keyPath[0] === 'locale') {
-          void syncShellLocale()
+          void syncShellMenu()
+        }
+        if (event.type === 'keybindingsChanged') {
+          void syncShellMenu()
         }
         if (event.type === 'settingsChanged' && event.change.keyPath[0] === 'advanced') {
           void applyLogLevel()
@@ -174,8 +195,8 @@ if (!app.requestSingleInstanceLock()) {
         broadcaster.handleTerminal(event)
       }
     })
-    installApplicationMenu(shellLocale, sendCommand)
-    void syncShellLocale()
+    installApplicationMenu(shellLocale, sendCommand, menuAccelerators)
+    void syncShellMenu()
     const updateService = createDesktopUpdateService((snapshot) => {
       broadcaster.handleUpdate(snapshot)
     })

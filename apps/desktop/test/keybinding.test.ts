@@ -5,6 +5,7 @@ import {
   isEditableTarget,
   matchesAccelerator,
   parseAccelerator,
+  toElectronAccelerator,
   type KeyEventLike
 } from '../src/renderer/src/commands/keybinding'
 import {
@@ -107,6 +108,21 @@ describe('formatAccelerator', () => {
     expect(escape !== null && formatAccelerator(escape, 'win32')).toBe('Esc')
     const up = parseAccelerator('Alt+Up')
     expect(up !== null && formatAccelerator(up, 'win32')).toBe('Alt+↑')
+  })
+})
+
+describe('toElectronAccelerator', () => {
+  it('uses Electron modifier and key spellings per platform', () => {
+    const palette = parseAccelerator('Mod+Shift+P')
+    expect(palette !== null && toElectronAccelerator(palette, 'win32')).toBe('Control+Shift+P')
+    expect(palette !== null && toElectronAccelerator(palette, 'darwin')).toBe('Command+Shift+P')
+    const arrows = parseAccelerator('Alt+Left')
+    expect(arrows !== null && toElectronAccelerator(arrows, 'win32')).toBe('Alt+Left')
+  })
+
+  it('returns null for keys without an Electron menu equivalent', () => {
+    const backquote = parseAccelerator('Ctrl+`')
+    expect(backquote !== null && toElectronAccelerator(backquote, 'win32')).toBeNull()
   })
 })
 

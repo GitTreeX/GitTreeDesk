@@ -1,7 +1,51 @@
 import { Menu, app, type MenuItemConstructorOptions } from 'electron'
-import type { HostCommandId } from '@gitreedesk/shared'
+import { parseAccelerator, toElectronAccelerator, type HostCommandId } from '@gitreedesk/shared'
 
 export type ShellLocale = 'en' | 'zh-Hans'
+
+export interface MenuAccelerators {
+  commandPalette: string | null
+  quickOpen: string | null
+}
+
+const MENU_BINDING_DEFAULTS = {
+  commandPalette: { command: 'view.commandPalette', keys: 'Mod+Shift+P' },
+  quickOpen: { command: 'editor.quickOpen', keys: 'Mod+P' }
+} as const
+
+function menuAcceleratorFor(
+  overrides: Readonly<Record<string, string | null>>,
+  command: string,
+  fallbackKeys: string
+): string | null {
+  const keys = Object.prototype.hasOwnProperty.call(overrides, command)
+    ? overrides[command]
+    : fallbackKeys
+  if (typeof keys !== 'string') return null
+  const parsed = parseAccelerator(keys)
+  return parsed === null ? null : toElectronAccelerator(parsed, process.platform)
+}
+
+/**
+ * Electron menu accelerators for the commands that also appear in the menu,
+ * resolved from the same defaults and user overrides the renderer uses.
+ */
+export function resolveMenuAccelerators(
+  overrides: Readonly<Record<string, string | null>> = {}
+): MenuAccelerators {
+  return {
+    commandPalette: menuAcceleratorFor(
+      overrides,
+      MENU_BINDING_DEFAULTS.commandPalette.command,
+      MENU_BINDING_DEFAULTS.commandPalette.keys
+    ),
+    quickOpen: menuAcceleratorFor(
+      overrides,
+      MENU_BINDING_DEFAULTS.quickOpen.command,
+      MENU_BINDING_DEFAULTS.quickOpen.keys
+    )
+  }
+}
 
 export function resolveShellLocale(value: unknown): ShellLocale {
   if (typeof value === 'string' && value.toLowerCase().startsWith('zh')) return 'zh-Hans'
@@ -23,6 +67,7 @@ interface MenuLabels {
   selectAll: string
   view: string
   commandPalette: string
+  quickOpen: string
   reload: string
   toggleDevTools: string
   window: string
@@ -53,6 +98,7 @@ const LABELS: Record<ShellLocale, MenuLabels> = {
     selectAll: 'Select All',
     view: 'View',
     commandPalette: 'Command Palette',
+    quickOpen: 'Go to File…',
     reload: 'Reload',
     toggleDevTools: 'Toggle Developer Tools',
     window: 'Window',
@@ -81,6 +127,7 @@ const LABELS: Record<ShellLocale, MenuLabels> = {
     selectAll: '全选',
     view: '视图',
     commandPalette: '命令面板',
+    quickOpen: '转到文件…',
     reload: '重新加载',
     toggleDevTools: '切换开发者工具',
     window: '窗口',
@@ -97,16 +144,26 @@ const LABELS: Record<ShellLocale, MenuLabels> = {
 }
 
 /**
- * Builds the application menu. Menu items never carry accelerators for
- * renderer-owned shortcuts: those are handled (and remappable) in the renderer,
- * and a menu accelerator would shadow the user's keybinding overrides.
+ * Builds the application menu. Renderer-owned shortcuts are shown on the two
+ * commands that also live in the menu, but on Windows/Linux they are display-only
+ * so the renderer keeps handling (and remapping) the key itself; on macOS the
+ * accelerator is registered and triggers the same host command.
  */
 export function installApplicationMenu(
   locale: ShellLocale,
-  sendCommand: (command: HostCommandId) => void
+  sendCommand: (command: HostCommandId) => void,
+  accelerators: MenuAccelerators = resolveMenuAccelerators()
 ): void {
   const labels = LABELS[locale]
   const isMac = process.platform === 'darwin'
+  const shortcut = (
+    accelerator: string | null
+  ): Pick<MenuItemConstructorOptions, 'accelerator' | 'registerAccelerator'> =>
+    accelerator === null
+      ? {}
+      : isMac
+        ? { accelerator }
+        : { accelerator, registerAccelerator: false }
 
   const template: MenuItemConstructorOptions[] = [
     ...(isMac
@@ -157,7 +214,16 @@ export function installApplicationMenu(
     {
       label: labels.view,
       submenu: [
-        { label: labels.commandPalette, click: () => sendCommand('view.commandPalette') },
+        {
+          label: labels.commandPalette,
+          ...shortcut(accelerators.commandPalette),
+          click: () => sendCommand('view.commandPalette')
+        },
+        {
+          label: labels.quickOpen,
+          ...shortcut(accelerators.quickOpen),
+          click: () => sendCommand('editor.quickOpen')
+        },
         ...(app.isPackaged
           ? []
           : ([
