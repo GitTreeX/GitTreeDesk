@@ -1005,8 +1005,8 @@ const en = {
       committer: 'Committer',
       files: '{{count}} files changed',
       noFiles: 'No file changes',
-      copyShortId: 'Copy Short ID',
-      copyLongId: 'Copy Long ID',
+      copyShortId: 'Copy Short SHA',
+      copyLongId: 'Copy Full SHA',
       fileMenu: {
         fileName: 'Copy File Name',
         repoPath: 'Copy Repository-Relative Path',

@@ -988,8 +988,8 @@ export const zhHansResource: TranslationResource = {
       committer: '提交者',
       files: '{{count}} 个文件变更',
       noFiles: '没有文件变更',
-      copyShortId: '复制短 ID',
-      copyLongId: '复制长 ID',
+      copyShortId: '复制短 SHA',
+      copyLongId: '复制完整 SHA',
       fileMenu: {
         fileName: '复制文件名',
         repoPath: '复制相对代码仓库路径',
