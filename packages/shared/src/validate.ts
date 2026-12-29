@@ -416,6 +416,14 @@ export const invokeSchemas = {
     expectedMtimeMs: z.number().nonnegative().optional()
   }),
   'workspace:listFiles': z.object({ limit: z.number().int().min(1).max(200_000).optional() }),
+  'workspace:search': z.object({
+    query: z.string().max(2000),
+    caseSensitive: z.boolean().optional(),
+    regex: z.boolean().optional(),
+    include: z.array(z.string().max(1024)).max(100).optional(),
+    exclude: z.array(z.string().max(1024)).max(100).optional(),
+    limit: z.number().int().min(1).max(10_000).optional()
+  }),
   'fs:create': z.object({ parent: pathString, name: entryName, kind: z.enum(['file', 'dir']) }),
   'fs:rename': z.object({ path: pathString, newName: entryName }),
   'fs:duplicate': z.object({ path: pathString, suffix: z.string().min(1).max(64) }),

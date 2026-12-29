@@ -1,11 +1,17 @@
 import { useEffect, useRef, useState, type JSX } from 'react'
+import { useCommands } from '../contexts/commands'
 
 export interface ContextMenuItem {
   label: string
   /** Omitted for separator-only entries. */
   onSelect?: () => void
   disabled?: boolean
-  /** Right-aligned accelerator hint, e.g. `F2`. */
+  /**
+   * Command id this item runs. When `shortcut` is omitted, the command's current
+   * keybinding (default or user override) is shown as the accelerator hint.
+   */
+  command?: string
+  /** Right-aligned accelerator hint, e.g. `F2`; overrides `command` lookup. */
   shortcut?: string
   /** Draws a divider above this item. */
   divider?: boolean
@@ -24,6 +30,7 @@ export function ContextMenu({
   items: readonly ContextMenuItem[]
   onClose: () => void
 }): JSX.Element {
+  const { keybindings } = useCommands()
   const ref = useRef<HTMLDivElement | null>(null)
   const [position, setPosition] = useState({ x, y })
 
@@ -63,30 +70,34 @@ export function ContextMenu({
       className="fixed z-50 min-w-44 rounded-md border border-line bg-panel py-1 shadow-lg"
       style={{ left: position.x, top: position.y }}
     >
-      {items.map((item, index) => (
-        <div key={index}>
-          {(item.divider === true || item.separator === true) && (
-            <div className="my-1 border-t border-line" />
-          )}
-          {item.separator !== true && (
-            <button
-              role="menuitem"
-              type="button"
-              disabled={item.disabled === true}
-              className="flex w-full items-center justify-between gap-6 px-3 py-1.5 text-left text-sm text-ink hover:bg-ink/5 disabled:opacity-40"
-              onClick={() => {
-                onClose()
-                item.onSelect?.()
-              }}
-            >
-              <span className="min-w-0 truncate">{item.label}</span>
-              {item.shortcut !== undefined && (
-                <span className="shrink-0 text-xs text-muted">{item.shortcut}</span>
-              )}
-            </button>
-          )}
-        </div>
-      ))}
+      {items.map((item, index) => {
+        const shortcut =
+          item.shortcut ?? (item.command === undefined ? null : keybindings.formatFor(item.command))
+        return (
+          <div key={index}>
+            {(item.divider === true || item.separator === true) && (
+              <div className="my-1 border-t border-line" />
+            )}
+            {item.separator !== true && (
+              <button
+                role="menuitem"
+                type="button"
+                disabled={item.disabled === true}
+                className="flex w-full items-center justify-between gap-6 px-3 py-1.5 text-left text-sm text-ink hover:bg-ink/5 disabled:opacity-40"
+                onClick={() => {
+                  onClose()
+                  item.onSelect?.()
+                }}
+              >
+                <span className="min-w-0 truncate">{item.label}</span>
+                {shortcut !== null && (
+                  <span className="shrink-0 text-xs text-muted tabular-nums">{shortcut}</span>
+                )}
+              </button>
+            )}
+          </div>
+        )
+      })}
     </div>
   )
 }

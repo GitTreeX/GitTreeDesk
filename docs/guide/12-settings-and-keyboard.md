@@ -54,6 +54,8 @@ Per-repository overrides (in workspace settings):
 
 Everything is reachable in the **command palette** (`Ctrl/Cmd+Shift+P`) — typing filters actions; context-dependent actions appear only when applicable.
 
+The **View** menu also lists **Command Palette** and **Go to File…**, with their current shortcuts shown next to them (following `keybindings.json` overrides when present).
+
 ### Default shortcuts (complete v1 set)
 
 | Windows / Linux | macOS | Action |
@@ -62,10 +64,11 @@ Everything is reachable in the **command palette** (`Ctrl/Cmd+Shift+P`) — typi
 | Ctrl+P | ⌘P | Quick open file |
 | Ctrl+R | ⌘R | Go to repository |
 | Ctrl+Shift+G | ⇧⌘G | Focus Source Control |
+| Ctrl+Shift+F | ⇧⌘F | Search in files (open the Search panel) |
+| Ctrl+Alt+F | ⌥⌘F | Fetch current repository (in Repos view: selected repositories) |
 | Ctrl+` | ⌃` | Toggle terminal panel |
 | Ctrl+Enter | ⌘⏎ | Commit staged |
 | Space | Space | Stage/unstage the selected file (contextual in Source Control; not a remappable binding) |
-| Ctrl+Shift+F | ⇧⌘F | Fetch current repository (in Repos view: selected repositories) |
 | F2 | F2 (or Enter in Explorer) | Rename the focused file or folder in Explorer |
 | Delete | Delete | Move the focused file or folder in Explorer to the trash |
 | Enter | Enter (macOS Explorer renames instead) | Open a file / toggle a tree row; in the graph: commit details (contextual, not remappable) |

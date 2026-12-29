@@ -302,7 +302,11 @@ function TabStrip({
       const tabs = editor.tabs
       const index = tabs.findIndex((item) => item.id === tab.id)
       const items: ContextMenuItem[] = [
-        { label: t('tabs.close'), onSelect: () => editor.requestClose([tab.id]) },
+        {
+          label: t('tabs.close'),
+          ...(tab.id === editor.activeId ? { command: 'editor.closeTab' } : {}),
+          onSelect: () => editor.requestClose([tab.id])
+        },
         {
           label: t('tabs.closeLeft'),
           disabled: index < 1,

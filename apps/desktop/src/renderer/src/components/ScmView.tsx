@@ -1046,21 +1046,25 @@ export function ScmView(): JSX.Element {
     )
     const untracked = item.row.group === 'untracked'
     const menu: ContextMenuItem[] = []
+    const inSelection = selected.has(item.id)
     if (canStage) {
       menu.push({
         label: t('scm.stage'),
+        ...(inSelection ? { command: 'scm.stageSelected' } : {}),
         onSelect: () => runStage(picked.filter((entry) => entry.row.group !== 'staged'))
       })
     }
     if (canUnstage) {
       menu.push({
         label: t('scm.unstage'),
+        ...(inSelection ? { command: 'scm.unstageSelected' } : {}),
         onSelect: () => runUnstage(picked.filter((entry) => entry.row.group === 'staged'))
       })
     }
     if (canDiscard) {
       menu.push({
         label: t('scm.discard'),
+        ...(inSelection ? { command: 'scm.discardSelected' } : {}),
         onSelect: () =>
           confirmDiscard(
             picked.filter(

@@ -290,6 +290,7 @@ function createHandlers(
     'fs:stat': (request) => service.statPath(request),
     'fs:writeFile': (request) => service.writeFileForEditor(request),
     'workspace:listFiles': (request) => service.listFiles(request.limit),
+    'workspace:search': (request) => service.searchContent(request),
     'fs:create': (request) => service.createEntry(request.parent, request.name, request.kind),
     'fs:rename': (request) => service.renameEntry(request.path, request.newName),
     'fs:duplicate': (request) => service.duplicateEntry(request.path, request.suffix),

@@ -360,7 +360,12 @@ export function CommitBox({
     running || genPhase === 'preparing' || (genPhase === 'idle' && (blocked || stagedCount === 0))
 
   const menuItems: ContextMenuItem[] = [
-    { label: t('commit.menuCommit'), disabled: !canPrimary, onSelect: () => void primary() },
+    {
+      label: t('commit.menuCommit'),
+      command: 'commit.commitStaged',
+      disabled: !canPrimary,
+      onSelect: () => void primary()
+    },
     {
       label: t('commit.commitAndPush'),
       disabled: !canPrimary || amendSha !== null || stagedCount === 0,

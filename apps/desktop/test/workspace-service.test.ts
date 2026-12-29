@@ -1877,6 +1877,117 @@ describe('submodule operations', () => {
     expect(blank.entries).toEqual([])
   }, 60_000)
 
+  it('searches file contents with case, regex and path scopes', async () => {
+    const root = await tempDir('gtd-svc-content-search-')
+    const userData = await tempDir('gtd-svc-data-')
+    await mkdir(join(root, '.gitreedesk'), { recursive: true })
+    await writeFile(
+      join(root, '.gitreedesk', 'workspace.json'),
+      JSON.stringify({ exclude: ['vendor/**'] })
+    )
+    await mkdir(join(root, 'src', 'nested'), { recursive: true })
+    await mkdir(join(root, 'docs'), { recursive: true })
+    await mkdir(join(root, 'node_modules', 'pkg'), { recursive: true })
+    await mkdir(join(root, 'vendor'), { recursive: true })
+    await mkdir(join(root, 'dist'), { recursive: true })
+    await mkdir(join(root, '.git'), { recursive: true })
+    await writeFile(
+      join(root, 'src', 'app.ts'),
+      'const answer = 42\n// TODO: find Foo here\nconst foo = 42 // FOO\n'
+    )
+    await writeFile(join(root, 'src', 'nested', 'util.ts'), 'export function helper() {\n  return "foo"\n}\n')
+    await writeFile(join(root, 'docs', 'guide.md'), '# Guide\nfoo in docs\n')
+    await writeFile(join(root, 'node_modules', 'pkg', 'index.js'), 'foo\n')
+    await writeFile(join(root, 'vendor', 'lib.ts'), 'foo\n')
+    await writeFile(join(root, 'dist', 'out.js'), 'foo\n')
+    await writeFile(join(root, '.git', 'config.txt'), 'foo\n')
+    await writeFile(join(root, 'binary.dat'), Buffer.from('foo\0bar'))
+    await writeFile(
+      join(root, 'long.txt'),
+      `${'a'.repeat(600)}needle${'b'.repeat(100)}\n`
+    )
+
+    const instance = service(userData, [])
+    await instance.open(root)
+
+    // Literal search is case-insensitive by default, skips VCS, dependencies, binaries and workspace excludes.
+    const all = await instance.searchContent({ query: 'foo' })
+    expect(all.invalidRegex).toBeUndefined()
+    expect(all.truncated).toBe(false)
+    expect(all.files.map((file) => file.path)).toEqual([
+      'dist/out.js',
+      'docs/guide.md',
+      'src/app.ts',
+      'src/nested/util.ts'
+    ])
+    expect(all.totalMatches).toBe(5)
+    const app = all.files.find((file) => file.path === 'src/app.ts')
+    expect(app?.matches.map((match) => match.line)).toEqual([2, 3])
+    expect(app?.matches[0]).toEqual({
+      line: 2,
+      text: '// TODO: find Foo here',
+      ranges: [[14, 17]]
+    })
+    expect(app?.matches[1]?.ranges).toEqual([
+      [6, 9],
+      [18, 21]
+    ])
+
+    // Match-case only keeps exact casing.
+    const sensitive = await instance.searchContent({ query: 'foo', caseSensitive: true })
+    const sensitiveApp = sensitive.files.find((file) => file.path === 'src/app.ts')
+    expect(sensitiveApp?.matches.map((match) => match.line)).toEqual([3])
+    expect(sensitiveApp?.matches[0]?.ranges).toEqual([[6, 9]])
+    expect(sensitive.totalMatches).toBe(4)
+
+    // Regular expressions report their exact match ranges.
+    const regex = await instance.searchContent({ query: 'foo\\s*=\\s*\\d+', regex: true })
+    expect(regex.files.map((file) => file.path)).toEqual(['src/app.ts'])
+    expect(regex.files[0]?.matches[0]).toEqual({
+      line: 3,
+      text: 'const foo = 42 // FOO',
+      ranges: [[6, 14]]
+    })
+    const invalid = await instance.searchContent({ query: '(', regex: true })
+    expect(invalid.files).toEqual([])
+    expect(invalid.invalidRegex).toBeTruthy()
+
+    // Plain folder paths scope to their subtree; globs also match nested files.
+    const byFolder = await instance.searchContent({ query: 'foo', include: ['src'] })
+    expect(byFolder.files.map((file) => file.path)).toEqual(['src/app.ts', 'src/nested/util.ts'])
+    const byNested = await instance.searchContent({ query: 'foo', include: ['src/nested'] })
+    expect(byNested.files.map((file) => file.path)).toEqual(['src/nested/util.ts'])
+    const byGlob = await instance.searchContent({ query: 'foo', include: ['**/*.md'] })
+    expect(byGlob.files.map((file) => file.path)).toEqual(['docs/guide.md'])
+    const excluded = await instance.searchContent({ query: 'foo', exclude: ['docs', '**/*.ts', 'dist'] })
+    expect(excluded.files).toEqual([])
+    const combined = await instance.searchContent({
+      query: 'foo',
+      include: ['src', 'docs'],
+      exclude: ['docs']
+    })
+    expect(combined.files.map((file) => file.path)).toEqual(['src/app.ts', 'src/nested/util.ts'])
+
+    // Result budgets truncate instead of scanning forever; blank and zero-length matches stay quiet.
+    const limited = await instance.searchContent({ query: 'foo', limit: 1 })
+    expect(limited.totalMatches).toBe(1)
+    expect(limited.truncated).toBe(true)
+    const blank = await instance.searchContent({ query: '' })
+    expect(blank.files).toEqual([])
+    const zeroWidth = await instance.searchContent({ query: 'z*', regex: true })
+    expect(zeroWidth.files).toEqual([])
+
+    // Long lines are windowed around the first hit with ranges kept inside the shown text.
+    const long = await instance.searchContent({ query: 'needle' })
+    const longFile = long.files.find((file) => file.path === 'long.txt')
+    const longMatch = longFile?.matches[0]
+    expect(longMatch).toBeDefined()
+    expect(longMatch?.text.length).toBeLessThanOrEqual(400)
+    expect(longMatch?.text).toContain('needle')
+    const [from, to] = longMatch?.ranges[0] ?? [-1, -1]
+    expect(longMatch?.text.slice(from, to)).toBe('needle')
+  }, 60_000)
+
   it('archives and ignores repositories through workspace.json with immediate effect', async () => {
     const root = await tempDir('gtd-svc-states-')
     const userData = await tempDir('gtd-svc-data-')

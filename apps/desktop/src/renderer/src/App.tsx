@@ -25,6 +25,7 @@ import { GraphProvider, useGraph } from './contexts/graph'
 import { OperationsProvider } from './contexts/operations'
 import { useOperations } from './contexts/operations-context'
 import { RepoPickerProvider, useRepoPicker } from './contexts/repo-picker'
+import { SearchProvider, useSearch } from './contexts/search'
 import { SettingsProvider, useSettings, type InitialSettings } from './contexts/settings'
 import { SubmodulesProvider, useSubmodules } from './contexts/submodules'
 import { TerminalProvider, useTerminal } from './contexts/terminal'
@@ -70,23 +71,25 @@ export function App({ initialSettings }: { initialSettings: InitialSettings }): 
         <ShellLayoutProvider>
           <WorkspaceProvider>
             <TreeUiProvider>
-              <EditorProvider>
-                <GraphProvider>
-                  <TerminalProvider>
-                    <ExternalToolsProvider>
-                      <SubmodulesProvider>
-                        <OperationsProvider>
-                          <UpdateProvider>
-                            <RepoPickerProvider>
-                              <AppRoot />
-                            </RepoPickerProvider>
-                          </UpdateProvider>
-                        </OperationsProvider>
-                      </SubmodulesProvider>
-                    </ExternalToolsProvider>
-                  </TerminalProvider>
-                </GraphProvider>
-              </EditorProvider>
+              <SearchProvider>
+                <EditorProvider>
+                  <GraphProvider>
+                    <TerminalProvider>
+                      <ExternalToolsProvider>
+                        <SubmodulesProvider>
+                          <OperationsProvider>
+                            <UpdateProvider>
+                              <RepoPickerProvider>
+                                <AppRoot />
+                              </RepoPickerProvider>
+                            </UpdateProvider>
+                          </OperationsProvider>
+                        </SubmodulesProvider>
+                      </ExternalToolsProvider>
+                    </TerminalProvider>
+                  </GraphProvider>
+                </EditorProvider>
+              </SearchProvider>
             </TreeUiProvider>
           </WorkspaceProvider>
         </ShellLayoutProvider>
@@ -100,6 +103,7 @@ function AppRoot(): JSX.Element {
   const settings = useSettings()
   const workspace = useWorkspace()
   const tree = useTreeUi()
+  const search = useSearch()
   const layout = useShellLayout()
   const editor = useEditor()
   const graph = useGraph()
@@ -200,6 +204,10 @@ function AppRoot(): JSX.Element {
       } else if (column !== null) {
         layout.togglePanel('scm')
       }
+    },
+    showSearch: () => {
+      layout.setPanelCollapsed('search', false)
+      search.requestFocus()
     },
     goToRepo: () => tree.openQuickPick(),
     selectAllRepos: () => tree.setScmDeselected([]),

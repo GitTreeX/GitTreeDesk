@@ -25,6 +25,7 @@ import { isEditableTarget } from '../commands/keybinding'
 import { repoInfoOf, useEditor, baseName } from '../contexts/editor'
 import { useExternalTools } from '../contexts/external-tools'
 import { useGraph } from '../contexts/graph'
+import { useSearch } from '../contexts/search'
 import { useSettings } from '../contexts/settings'
 import { useTerminal } from '../contexts/terminal'
 import { useTreeUi } from '../contexts/tree'
@@ -131,7 +132,8 @@ export function ExplorerView({
   const terminal = useTerminal()
   const settings = useSettings()
   const graph = useGraph()
-    const rowHeight = rowHeightFor(settings.density)
+  const search = useSearch()
+  const rowHeight = rowHeightFor(settings.density)
   const root = descriptor?.root ?? ''
   /** Finder-style rename key on macOS; F2 elsewhere. */
   const renameKey = api.platform === 'darwin' ? 'Enter' : 'F2'
@@ -847,6 +849,7 @@ export function ExplorerView({
           },
           {
             label: t('menu.openGraph'),
+            command: 'git.openGraph',
             divider: true,
             onSelect: () => graph.openGraph(repo)
           },
@@ -898,17 +901,27 @@ export function ExplorerView({
     items.push(
       {
         label: t('menu.newFile'),
+        command: 'explorer.newFile',
         divider: items.length > 0,
         disabled: row.kind !== 'dir',
         onSelect: () => setNewEntry({ dir: target, kind: 'file' })
       },
       {
         label: t('menu.newFolder'),
+        command: 'explorer.newFolder',
         disabled: row.kind !== 'dir',
         onSelect: () => setNewEntry({ dir: target, kind: 'dir' })
       },
-      { label: t('menu.reveal'), divider: true, onSelect: () => reveal(row.path) },
-      { label: t('menu.openInEditor'), onSelect: () => openInEditor(row.path) },
+      ...(row.kind === 'dir'
+        ? [
+            {
+              label: t('menu.searchInFolder'),
+              onSelect: () => search.searchInFolder(row.path === root ? '' : relPath)
+            }
+          ]
+        : []),
+      { label: t('menu.reveal'), command: 'explorer.reveal', divider: true, onSelect: () => reveal(row.path) },
+      { label: t('menu.openInEditor'), command: 'explorer.openInEditor', onSelect: () => openInEditor(row.path) },
       {
         label: t('menu.openWith'),
         onSelect: () =>
@@ -931,6 +944,7 @@ export function ExplorerView({
         : [
             {
               label: t('menu.selectForCompare'),
+              command: 'explorer.selectForCompare',
               divider: true,
               disabled: compareBase === row.path,
               onSelect: () => setCompareBase(row.path)
@@ -940,6 +954,7 @@ export function ExplorerView({
               : [
                   {
                     label: t('menu.compareWithSelected'),
+                    command: 'explorer.compareWithSelected',
                     onSelect: () => {
                       editor.openCompare(compareBase, row.path)
                       setCompareBase(null)
@@ -949,6 +964,7 @@ export function ExplorerView({
           ]),
       {
         label: t('menu.copyPath'),
+        command: 'explorer.copyPath',
         divider: true,
         onSelect: () => copyPath(absolutePathFor(row.path))
       },
@@ -959,7 +975,7 @@ export function ExplorerView({
       },
       { label: t('menu.rename'), divider: true, shortcut: renameKey, onSelect: () => setRenaming(row) },
       { label: t('menu.duplicate'), onSelect: () => void duplicateEntry(row) },
-      { label: t('menu.delete'), onSelect: () => setTrashing(row) }
+      { label: t('menu.delete'), command: 'explorer.delete', onSelect: () => setTrashing(row) }
     )
     return items
   }

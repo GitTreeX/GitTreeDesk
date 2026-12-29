@@ -1060,6 +1060,43 @@ export interface WorkspaceListFilesResponse {
   truncated: boolean
 }
 
+export interface WorkspaceSearchRequest {
+  /** Plain text or regular expression (when `regex` is true). */
+  query: string
+  caseSensitive?: boolean
+  regex?: boolean
+  /** Folder/file paths or globs restricting the search; empty searches the whole workspace. */
+  include?: string[]
+  /** Folder/file paths or globs skipped by the search. */
+  exclude?: string[]
+  /** Maximum number of matches returned. */
+  limit?: number
+}
+
+export interface WorkspaceSearchMatch {
+  /** 1-based line number. */
+  line: number
+  /** Line text shown in the result row (indentation trimmed, long lines windowed). */
+  text: string
+  /** Highlight ranges in `text` as [start, end) UTF-16 offsets. */
+  ranges: [number, number][]
+}
+
+export interface WorkspaceSearchFileResult {
+  /** Workspace-relative path with forward slashes. */
+  path: string
+  matches: WorkspaceSearchMatch[]
+}
+
+export interface WorkspaceSearchResponse {
+  files: WorkspaceSearchFileResult[]
+  totalMatches: number
+  /** True when a result, file or scan budget cut the search short. */
+  truncated: boolean
+  /** Error message when `query` is not a valid regular expression. */
+  invalidRegex?: string
+}
+
 export interface CopyTextRequest {
   text: string
 }
@@ -1351,6 +1388,7 @@ export const HOST_COMMANDS = [
   'workspace.openFolder',
   'workspace.closeFolder',
   'view.commandPalette',
+  'editor.quickOpen',
   'app.about',
   'app.checkForUpdates'
 ] as const
@@ -1480,6 +1518,7 @@ export interface InvokeMap {
   'fs:stat': { request: FsPathRequest; response: FsStatResponse }
   'fs:writeFile': { request: FsWriteFileRequest; response: FsWriteFileResponse }
   'workspace:listFiles': { request: WorkspaceListFilesRequest; response: WorkspaceListFilesResponse }
+  'workspace:search': { request: WorkspaceSearchRequest; response: WorkspaceSearchResponse }
   'fs:create': { request: FsCreateRequest; response: { path: string } }
   'fs:rename': { request: FsRenameRequest; response: { path: string } }
   'fs:duplicate': { request: FsDuplicateRequest; response: { path: string } }
@@ -1653,6 +1692,7 @@ export const INVOKE_CHANNELS = [
   'fs:stat',
   'fs:writeFile',
   'workspace:listFiles',
+  'workspace:search',
   'fs:create',
   'fs:rename',
   'fs:duplicate',

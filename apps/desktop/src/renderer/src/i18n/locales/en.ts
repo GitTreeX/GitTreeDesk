@@ -21,6 +21,7 @@ const en = {
   },
   activity: {
     tree: 'Explorer',
+    search: 'Search',
     scm: 'Source Control',
     graph: 'Commit Graph',
     settings: 'Settings'
@@ -83,6 +84,29 @@ const en = {
       invalidName: 'Enter a name without slashes'
     }
   },
+  search: {
+    title: 'Search',
+    placeholder: 'Search in workspace…',
+    hint: 'Type to search file contents across the workspace. Use the fields below to limit or skip folders and files (comma-separated paths or globs).',
+    matchCase: 'Match Case',
+    useRegex: 'Use Regular Expression',
+    clear: 'Clear search',
+    includePlaceholder: 'Include: src, packages/**',
+    includeLabel: 'Files to include — comma-separated folder/file paths or globs',
+    excludePlaceholder: 'Exclude: dist, **/*.test.ts',
+    excludeLabel: 'Files to exclude — comma-separated folder/file paths or globs',
+    searching: 'Searching…',
+    summary: '{{matches}} results in {{files}} files',
+    truncated: 'showing partial results — narrow the search',
+    noResults: 'No results found',
+    invalidRegex: 'Invalid regular expression: {{message}}',
+    failed: 'Search failed: {{message}}',
+    refresh: 'Refresh Search',
+    collapseAll: 'Collapse All',
+    expandAll: 'Expand All',
+    expandFile: 'Expand file results',
+    collapseFile: 'Collapse file results'
+  },
   repoStates: {
     archived: 'Archived “{{name}}” — no longer refreshed, watched or shown in Source Control',
     restored: 'Restored “{{name}}”',
@@ -99,6 +123,7 @@ const en = {
   menu: {
     newFile: 'New File',
     newFolder: 'New Folder',
+    searchInFolder: 'Search in Folder',
     openInEditor: 'Open in VS Code',
     openWith: 'Open with…',
     reveal: 'Reveal in File Manager',
@@ -905,6 +930,7 @@ const en = {
     loadingMore: 'Loading older commits…',
     empty: 'No commits to show.',
     retry: 'Retry',
+    refresh: 'Refresh',
     loaded: '{{count}} commits',
     capped: 'Huge repository — showing the newest {{count}} commits; filters narrow the window.',
     repoPicker: {
@@ -1298,6 +1324,7 @@ const en = {
     showExplorer: 'Show Explorer',
     showRepos: 'Show Repositories',
     showScm: 'Show Source Control',
+    showSearch: 'Show Search',
     stageSelected: 'Stage Selected Changes',
     unstageSelected: 'Unstage Selected Changes',
     discardSelected: 'Discard Selected Changes',

@@ -1,5 +1,6 @@
 import type { JSX } from 'react'
-import { BranchIcon, FolderIcon } from '../components/icons'
+import { BranchIcon, FolderIcon, SearchIcon } from '../components/icons'
+import { SearchSidebar } from '../components/SearchSidebar'
 import { ExplorerSidebar, ScmSidebar } from '../components/Sidebar'
 import type { DockPanelId } from './layout-model'
 
@@ -14,6 +15,11 @@ export const DOCK_PANELS: Record<DockPanelId, DockPanelDefinition> = {
     labelKey: 'activity.tree',
     icon: <FolderIcon className="size-5" />,
     render: () => <ExplorerSidebar />
+  },
+  search: {
+    labelKey: 'activity.search',
+    icon: <SearchIcon className="size-5" />,
+    render: () => <SearchSidebar />
   },
   scm: {
     labelKey: 'activity.scm',

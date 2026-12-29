@@ -4,7 +4,7 @@
  * or adding drag-and-drop later only changes this state, not the shell markup.
  */
 
-export type DockPanelId = 'explorer' | 'scm'
+export type DockPanelId = 'explorer' | 'search' | 'scm'
 export type DockSide = 'left' | 'right'
 
 export interface DockColumnState {
@@ -24,12 +24,14 @@ export const SIDEBAR_MAX_WIDTH = 560
 
 const PANEL_DEFAULT_WIDTHS: Record<DockPanelId, number> = {
   explorer: 280,
+  search: 300,
   scm: 280
 }
 
 export const DEFAULT_SHELL_LAYOUT: ShellLayoutState = {
   left: [
     { id: 'explorer', width: PANEL_DEFAULT_WIDTHS.explorer, collapsed: false },
+    { id: 'search', width: PANEL_DEFAULT_WIDTHS.search, collapsed: true },
     { id: 'scm', width: PANEL_DEFAULT_WIDTHS.scm, collapsed: false }
   ],
   right: []
@@ -87,7 +89,7 @@ export function sanitizeShellLayout(stored: unknown): ShellLayoutState | null {
       if (typeof item !== 'object' || item === null) continue
       const record = item as Record<string, unknown>
       const id = record['id']
-      if (id !== 'explorer' && id !== 'scm') continue
+      if (id !== 'explorer' && id !== 'search' && id !== 'scm') continue
       if (seen.has(id)) continue
       seen.add(id)
       const rawWidth = record['width']
@@ -103,8 +105,11 @@ export function sanitizeShellLayout(stored: unknown): ShellLayoutState | null {
 
   const left = readSide(source['left'])
   const right = readSide(source['right'])
-  for (const column of DEFAULT_SHELL_LAYOUT.left) {
-    if (!seen.has(column.id)) left.push({ ...column })
+  // Fill panels missing from older stored layouts at their default left-dock position.
+  for (const [index, column] of DEFAULT_SHELL_LAYOUT.left.entries()) {
+    if (seen.has(column.id)) continue
+    seen.add(column.id)
+    left.splice(Math.min(index, left.length), 0, { ...column })
   }
   return { left, right }
 }

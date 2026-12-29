@@ -25,6 +25,7 @@ export const DEFAULT_BINDINGS: readonly DefaultBinding[] = [
   { command: 'view.commandPalette', keys: 'Mod+Shift+P', allowInInput: true },
   { command: 'view.dismiss', keys: 'Escape', allowInInput: true },
   { command: 'view.showScm', keys: 'Mod+Shift+G', allowInInput: true },
+  { command: 'view.showSearch', keys: 'Mod+Shift+F', allowInInput: true },
   { command: 'view.goToRepo', keys: 'Mod+R', allowInInput: true },
   { command: 'editor.save', keys: 'Mod+S', allowInInput: true },
   { command: 'editor.closeTab', keys: 'Mod+W', allowInInput: true },
@@ -33,7 +34,7 @@ export const DEFAULT_BINDINGS: readonly DefaultBinding[] = [
   { command: 'editor.navigateForward', keys: 'Alt+Right', allowInInput: true },
   { command: 'diff.previous', keys: 'Alt+Shift+F5', allowInInput: true },
   { command: 'diff.next', keys: 'Alt+F5', allowInInput: true },
-  { command: 'git.fetchRepo', keys: 'Mod+Shift+F', allowInInput: true },
+  { command: 'git.fetchRepo', keys: 'Mod+Alt+F', allowInInput: true },
   { command: 'commit.commitStaged', keys: 'Mod+Enter', allowInInput: true },
   // Control, not Mod: on macOS the window shortcut is ⌃` and ⌘` cycles windows.
   { command: 'terminal.toggle', keys: 'Ctrl+`', allowInInput: true },

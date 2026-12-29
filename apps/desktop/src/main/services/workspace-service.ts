@@ -144,6 +144,10 @@ import type {
   WorkspaceRestoreResponse,
   WorkspaceIgnoredChanges,
   WorkspaceListFilesResponse,
+  WorkspaceSearchFileResult,
+  WorkspaceSearchMatch,
+  WorkspaceSearchRequest,
+  WorkspaceSearchResponse,
   WorkspaceSetIgnoredChangesRequest,
   WorkspaceSetRepoStatesRequest,
   WatchScopeKind
@@ -256,6 +260,7 @@ import {
 } from '@gitreedesk/git-core'
 import {
   createPathMatcher,
+  createScopeMatcher,
   updateWorkspaceConfig,
   WorkspaceSession,
   statusTargetFor,
@@ -394,6 +399,94 @@ function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
+const SEARCH_MAX_MATCHES = 2000
+const SEARCH_MAX_MATCHES_PER_FILE = 100
+const SEARCH_MAX_FILES = 300
+const SEARCH_MAX_CANDIDATES = 20_000
+const SEARCH_MAX_FILE_BYTES = 2 * 1024 * 1024
+const SEARCH_MAX_WALK_ENTRIES = 100_000
+const SEARCH_MAX_LINE_CHARS = 400
+const SEARCH_LINE_LEAD = 40
+const SEARCH_WORKERS = 8
+const SEARCH_SKIP_DIRS = new Set(['.git', 'node_modules', '.svn', '.hg'])
+
+function sanitizeSearchPatterns(raw: readonly string[] | undefined): string[] {
+  if (!Array.isArray(raw)) return []
+  const patterns: string[] = []
+  for (const entry of raw) {
+    if (typeof entry !== 'string') continue
+    const trimmed = entry.trim()
+    if (trimmed.length === 0) continue
+    if (patterns.length >= 50) break
+    patterns.push(trimmed.slice(0, 300))
+  }
+  return patterns
+}
+
+function compileSearchPattern(
+  query: string,
+  regex: boolean,
+  caseSensitive: boolean
+): { pattern: RegExp } | { error: string } {
+  const source = regex ? query : query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  try {
+    return { pattern: new RegExp(source, caseSensitive ? 'g' : 'gi') }
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : String(error) }
+  }
+}
+
+function looksBinary(buffer: Buffer): boolean {
+  const limit = Math.min(buffer.length, 8192)
+  for (let index = 0; index < limit; index += 1) {
+    if (buffer[index] === 0) return true
+  }
+  return false
+}
+
+/** Every non-empty match of a per-line regex; zero-length matches advance by one code unit. */
+function matchLineRanges(pattern: RegExp, line: string): [number, number][] {
+  const ranges: [number, number][] = []
+  pattern.lastIndex = 0
+  for (;;) {
+    const match = pattern.exec(line)
+    if (match === null) break
+    const length = match[0].length
+    if (length > 0) ranges.push([match.index, match.index + length])
+    if (length === 0) {
+      if (match.index >= line.length) break
+      pattern.lastIndex = match.index + 1
+    }
+  }
+  return ranges
+}
+
+/** Builds one display row: indentation trimmed, long lines windowed around the first hit. */
+function buildSearchMatch(
+  pattern: RegExp,
+  rawLine: string,
+  lineNumber: number
+): WorkspaceSearchMatch | null {
+  const ranges = matchLineRanges(pattern, rawLine)
+  if (ranges.length === 0) return null
+  let start = 0
+  while (start < rawLine.length && (rawLine[start] === ' ' || rawLine[start] === '\t')) start += 1
+  if (start >= rawLine.length) start = 0
+  let end = rawLine.length
+  if (end - start > SEARCH_MAX_LINE_CHARS) {
+    const first = ranges[0]?.[0] ?? 0
+    start = Math.max(start, first - SEARCH_LINE_LEAD)
+    end = Math.min(rawLine.length, start + SEARCH_MAX_LINE_CHARS)
+  }
+  const text = rawLine.slice(start, end)
+  const displayed: [number, number][] = []
+  for (const [from, to] of ranges) {
+    if (to <= start || from >= end) continue
+    displayed.push([Math.max(0, from - start), Math.min(text.length, to - start)])
+  }
+  return { line: lineNumber, text, ranges: displayed }
+}
+
 type ActiveOperation = Exclude<RepoOperationKind, 'none'>
 
 const OPERATION_LABELS: Record<ActiveOperation, string> = {
@@ -469,6 +562,7 @@ export class WorkspaceService {
   #warmSeen = new Set<string>()
   #validationTimer: NodeJS.Timeout | null = null
   #disposed = false
+  #searchToken = 0
 
   constructor(options: WorkspaceServiceOptions) {
     this.#ownsPool = options.pool === undefined
@@ -2852,6 +2946,118 @@ async restoreLast(): Promise<WorkspaceRestoreResponse> {
     }
     files.sort()
     return { files, truncated }
+  }
+
+  /**
+   * Content search across the workspace (plain text or regex). Skips VCS metadata,
+   * dependency trees, configured excludes, binary and oversized files; applies the
+   * include/exclude path scopes and stops at bounded result and scan budgets. A
+   * newer call supersedes an in-flight one so rapid typing does not pile up work.
+   */
+  async searchContent(request: WorkspaceSearchRequest): Promise<WorkspaceSearchResponse> {
+    const session = this.#requireSession()
+    const token = (this.#searchToken += 1)
+    const empty: WorkspaceSearchResponse = { files: [], totalMatches: 0, truncated: false }
+    const query = typeof request.query === 'string' ? request.query : ''
+    if (query.length === 0) return empty
+    const compiled = compileSearchPattern(
+      query,
+      request.regex === true,
+      request.caseSensitive === true
+    )
+    if ('error' in compiled) return { ...empty, invalidRegex: compiled.error }
+    const pattern = compiled.pattern
+    const maxMatches = Math.min(
+      Math.max(Math.trunc(request.limit ?? SEARCH_MAX_MATCHES), 1),
+      SEARCH_MAX_MATCHES
+    )
+    const include = sanitizeSearchPatterns(request.include)
+    const exclude = sanitizeSearchPatterns(request.exclude)
+    const includeMatch = include.length > 0 ? createScopeMatcher(include) : null
+    const excludeMatch = exclude.length > 0 ? createScopeMatcher(exclude) : null
+    const configExclude = createPathMatcher(session.config.exclude)
+
+    const candidates: string[] = []
+    const queue: string[] = [session.root]
+    let truncated = false
+    let visited = 0
+    while (queue.length > 0 && !truncated) {
+      if (this.#searchToken !== token) return empty
+      const dir = queue.shift()
+      if (dir === undefined) break
+      const dirents = await readdir(dir, { withFileTypes: true }).catch(() => null)
+      if (dirents === null) continue
+      for (const dirent of dirents) {
+        visited += 1
+        if (visited > SEARCH_MAX_WALK_ENTRIES || candidates.length >= SEARCH_MAX_CANDIDATES) {
+          truncated = true
+          break
+        }
+        const name = dirent.name
+        if (SEARCH_SKIP_DIRS.has(name)) continue
+        const child = posix.join(dir, name)
+        const relative = posix.relative(session.root, child)
+        if (configExclude(relative)) continue
+        if (excludeMatch !== null && excludeMatch(relative)) continue
+        if (dirent.isDirectory()) {
+          queue.push(child)
+        } else if (dirent.isFile()) {
+          if (includeMatch !== null && !includeMatch(relative)) continue
+          candidates.push(child)
+        }
+      }
+    }
+
+    const files: WorkspaceSearchFileResult[] = []
+    const remaining = [...candidates]
+    let totalMatches = 0
+    let aborted = false
+    const worker = async (): Promise<void> => {
+      for (;;) {
+        if (aborted || this.#searchToken !== token) return
+        const file = remaining.shift()
+        if (file === undefined) return
+        if (files.length >= SEARCH_MAX_FILES) {
+          truncated = true
+          aborted = true
+          return
+        }
+        const info = await stat(file).catch(() => null)
+        if (info === null || !info.isFile() || info.size === 0 || info.size > SEARCH_MAX_FILE_BYTES) {
+          continue
+        }
+        const buffer = await readFile(file).catch(() => null)
+        if (buffer === null || looksBinary(buffer)) continue
+        if (this.#searchToken !== token) return
+        const text = buffer.toString('utf8').replace(/^\uFEFF/, '')
+        const lines = text.split(/\r\n|\n|\r/)
+        const matches: WorkspaceSearchMatch[] = []
+        for (let index = 0; index < lines.length; index += 1) {
+          const line = lines[index]
+          if (line === undefined) continue
+          const match = buildSearchMatch(pattern, line, index + 1)
+          if (match === null) continue
+          if (totalMatches + matches.length >= maxMatches) {
+            truncated = true
+            aborted = true
+            break
+          }
+          matches.push(match)
+          if (matches.length >= SEARCH_MAX_MATCHES_PER_FILE) {
+            truncated = true
+            break
+          }
+        }
+        if (matches.length > 0) {
+          files.push({ path: posix.relative(session.root, file), matches })
+          totalMatches += matches.length
+        }
+      }
+    }
+    await Promise.all(Array.from({ length: SEARCH_WORKERS }, () => worker()))
+    if (this.#searchToken !== token) return empty
+    files.sort((a, b) => a.path.localeCompare(b.path))
+    return { files, totalMatches, truncated }
   }
 
   /** Creates an empty file or a folder; refuses to overwrite existing entries. */

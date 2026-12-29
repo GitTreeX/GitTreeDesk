@@ -12,6 +12,7 @@ export const COMMAND_IDS = {
   showExplorer: 'view.showExplorer',
   showRepos: 'view.showRepos',
   showScm: 'view.showScm',
+  showSearch: 'view.showSearch',
   goToRepo: 'view.goToRepo',
   selectAllRepos: 'repos.selectAll',
   selectNoneRepos: 'repos.selectNone',
@@ -74,6 +75,7 @@ export interface BuiltinContext {
   showExplorer: () => void
   showRepos: () => void
   showScm: () => void
+  showSearch: () => void
   goToRepo: () => void
   selectAllRepos: () => void
   selectNoneRepos: () => void
@@ -215,6 +217,13 @@ export function createBuiltinCommands(get: () => BuiltinContext): CommandDefinit
       categoryKey: 'commands.categories.view',
       enabled: () => get().hasWorkspace(),
       run: () => get().showScm()
+    },
+    {
+      id: COMMAND_IDS.showSearch,
+      titleKey: 'commands.showSearch',
+      categoryKey: 'commands.categories.view',
+      enabled: () => get().hasWorkspace(),
+      run: () => get().showSearch()
     },
     {
       id: COMMAND_IDS.stageSelected,

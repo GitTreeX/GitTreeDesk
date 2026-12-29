@@ -23,6 +23,7 @@ export const zhHansResource: TranslationResource = {
   },
   activity: {
     tree: '资源管理器',
+    search: '搜索',
     scm: '源代码管理',
     graph: '提交图',
     settings: '设置'
@@ -85,6 +86,29 @@ export const zhHansResource: TranslationResource = {
       invalidName: '名称不能包含斜杠'
     }
   },
+  search: {
+    title: '搜索',
+    placeholder: '在工作区中搜索…',
+    hint: '输入关键词搜索整个工作区的文件内容；下方可填写包含或排除的目录与文件（逗号分隔，支持通配符）。',
+    matchCase: '区分大小写',
+    useRegex: '使用正则表达式',
+    clear: '清空搜索',
+    includePlaceholder: '包含：src, packages/**',
+    includeLabel: '包含的文件或目录 — 逗号分隔的路径或通配符',
+    excludePlaceholder: '排除：dist, **/*.test.ts',
+    excludeLabel: '排除的文件或目录 — 逗号分隔的路径或通配符',
+    searching: '正在搜索…',
+    summary: '{{files}} 个文件中有 {{matches}} 个结果',
+    truncated: '仅显示部分结果——请缩小搜索范围',
+    noResults: '未找到匹配结果',
+    invalidRegex: '正则表达式无效：{{message}}',
+    failed: '搜索失败：{{message}}',
+    refresh: '重新搜索',
+    collapseAll: '全部折叠',
+    expandAll: '全部展开',
+    expandFile: '展开该文件的结果',
+    collapseFile: '折叠该文件的结果'
+  },
   repoStates: {
     archived: '已归档“{{name}}”，不再刷新、监听或显示在源代码管理中',
     restored: '已恢复“{{name}}”',
@@ -101,6 +125,7 @@ export const zhHansResource: TranslationResource = {
   menu: {
     newFile: '新建文件',
     newFolder: '新建文件夹',
+    searchInFolder: '在文件夹中搜索',
     openInEditor: '在 VS Code 中打开',
     openWith: '打开方式…',
     reveal: '在文件管理器中显示',
@@ -888,6 +913,7 @@ export const zhHansResource: TranslationResource = {
     loadingMore: '正在加载更早的提交…',
     empty: '没有可显示的提交。',
     retry: '重试',
+    refresh: '刷新',
     loaded: '{{count}} 个提交',
     capped: '超大仓库 — 仅显示最新的 {{count}} 个提交；可用筛选缩小范围。',
     repoPicker: {
@@ -1276,6 +1302,7 @@ export const zhHansResource: TranslationResource = {
     showExplorer: '显示资源管理器',
     showRepos: '显示仓库视图',
     showScm: '显示源代码管理',
+    showSearch: '显示搜索',
     stageSelected: '暂存选中的更改',
     unstageSelected: '取消暂存选中的更改',
     discardSelected: '丢弃选中的更改',

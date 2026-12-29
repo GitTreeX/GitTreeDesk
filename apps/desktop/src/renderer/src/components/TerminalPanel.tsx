@@ -136,7 +136,11 @@ export function TerminalPanel(): JSX.Element | null {
 
   const sessionMenuItems = (session: TerminalSessionInfo): ContextMenuItem[] => [
     { label: t('terminal.rename'), onSelect: () => setRenaming(session) },
-    { label: t('terminal.close'), onSelect: () => terminal.closeSession(session.id) }
+    {
+      label: t('terminal.close'),
+      ...(session.id === terminal.activeId ? { command: 'terminal.close' } : {}),
+      onSelect: () => terminal.closeSession(session.id)
+    }
   ]
 
   const renderDirNode = (node: TerminalDirNode, depth: number): JSX.Element => {
@@ -485,6 +489,7 @@ export function TerminalPanel(): JSX.Element | null {
           items={[
             {
               label: t('terminal.newHere'),
+              command: 'terminal.new',
               onSelect: () => terminal.open(dirMenu.path)
             }
           ]}

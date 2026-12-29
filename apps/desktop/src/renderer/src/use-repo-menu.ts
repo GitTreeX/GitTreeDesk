@@ -119,11 +119,13 @@ export function useRepoMenu(): (
       // Branch.
       {
         label: t('menu.checkoutBranch'),
+        command: 'git.checkoutBranch',
         disabled: !canTarget || record.kind === 'bare',
         onSelect: () => operations.openBranches(record)
       },
       {
         label: t('menu.createBranch'),
+        command: 'git.createBranch',
         disabled: !canTarget || record.kind === 'bare',
         onSelect: () => operations.openCreateBranch(record)
       },
@@ -131,6 +133,7 @@ export function useRepoMenu(): (
         ? [
             {
               label: t('menu.openGraph'),
+              command: 'git.openGraph',
               disabled: !canTarget,
               onSelect: () => graph.openGraph(record)
             }
@@ -139,17 +142,20 @@ export function useRepoMenu(): (
       // Sync.
       {
         label: syncTargets.length > 1 ? t('menu.fetchSelected') : t('menu.fetch'),
+        command: 'git.fetchRepo',
         divider: true,
         disabled: syncTargets.length === 0,
         onSelect: () => operations.fetchRepos(syncTargets)
       },
       {
         label: syncTargets.length > 1 ? t('menu.pullSelected') : t('menu.pull'),
+        command: 'git.pullRepo',
         disabled: pullable.length === 0,
         onSelect: () => operations.pullRepos(pullable)
       },
       {
         label: t('menu.push'),
+        command: 'git.pushBranch',
         disabled: !pushable,
         onSelect: () => {
           if (branch === null) return
@@ -170,6 +176,7 @@ export function useRepoMenu(): (
       },
       {
         label: t('menu.updateSubmodules'),
+        command: 'git.updateSubmodules',
         disabled: !canTarget || record.kind === 'bare' || !hasSubmodules,
         onSelect: () => operations.updateSubmodules(record)
       },
@@ -181,33 +188,39 @@ export function useRepoMenu(): (
       // Remotes, tags, stashes, backups.
       {
         label: t('menu.remotes'),
+        command: 'git.remotes',
         divider: true,
         disabled: !canTarget,
         onSelect: () => operations.openRemotes(record)
       },
       {
         label: t('menu.tags'),
+        command: 'git.tags',
         disabled: !canTarget,
         onSelect: () => operations.openTags(record)
       },
       {
         label: t('menu.stashCreate'),
+        command: 'git.stashCreate',
         disabled: !canTarget || record.kind === 'bare',
         onSelect: () => operations.openStashCreate(record)
       },
       {
         label: t('menu.stashes'),
+        command: 'git.stashes',
         disabled: !canTarget || record.kind === 'bare',
         onSelect: () => operations.openStashes(record)
       },
       {
         label: t('menu.restoreBackup'),
+        command: 'git.restoreBackup',
         disabled: !canTarget,
         onSelect: () => operations.openBackupRestore(record)
       },
       // Worktrees.
       {
         label: t('menu.newWorktree'),
+        command: 'git.newWorktree',
         divider: true,
         disabled: !canTarget || record.kind === 'bare',
         onSelect: () => operations.openCreateWorktree(record)

@@ -447,10 +447,11 @@ Both views render with virtualization (TanStack Virtual) and keyboard navigation
 | Ctrl+P / ⌘P | Quick open file |
 | Ctrl+R / ⌘R | Go to repository |
 | Ctrl+Shift+G / ⇧⌘G | Focus Source Control |
+| Ctrl+Shift+F / ⇧⌘F | Search in files (open the Search panel) |
+| Ctrl+Alt+F / ⌥⌘F | Fetch current repository (context: Repos view ⇒ all selected) |
 | Ctrl+` / ⌃` | Toggle terminal panel |
 | Ctrl+Enter / ⌘⏎ | Commit staged |
 | Space (in SCM) | Stage/unstage selected file |
-| Ctrl+Shift+F / ⇧⌘F | Fetch current repository (context: Repos view ⇒ all selected) |
 | F2 | Rename (file or branch, depending on focus) |
 | Delete | Delete (file → trash; branch in branch list) |
 | Enter | Open / confirm; in graph: commit details |
