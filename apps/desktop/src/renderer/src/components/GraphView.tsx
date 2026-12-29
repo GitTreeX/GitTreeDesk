@@ -49,7 +49,6 @@ import { OperationBanner } from './OperationBanner'
 import { GraphModeSwitch, WorkspaceActivityView } from './WorkspaceActivityView'
 import { ChevronDownIcon, SearchIcon, XIcon } from './icons'
 
-const CHIP_LIMIT = 3
 const PICKER_LIMIT = 60
 
 /** Lane colors from a fixed palette; a lane keeps its color across rows. */
@@ -1032,14 +1031,17 @@ function RepoGraphView({ tab }: { tab: GraphTab }): JSX.Element | null {
                 const isTip = commit.sha === slice.headSha
                 const isSelected = selection.has(commit.sha)
                 const refsForCommit = refs.get(commit.sha) ?? []
-                const shown = refsForCommit.slice(0, CHIP_LIMIT)
-                const hidden = refsForCommit.length - shown.length
                 const outgoing = slice.outgoing.includes(commit.sha)
                 const incoming = slice.incoming.includes(commit.sha)
                 return (
                   <div
                     key={commit.sha}
-                    style={{ height: item.size, transform: `translateY(${String(item.start)}px)` }}
+                    ref={virtualizer.measureElement}
+                    data-index={item.index}
+                    style={{
+                      minHeight: rowHeight,
+                      transform: `translateY(${String(item.start)}px)`
+                    }}
                     onClick={(event) => clickRow(event, commit.sha)}
                     onContextMenu={(event) => openRowMenu(event, commit.sha)}
                     className={`absolute inset-x-0 flex cursor-default items-center gap-1.5 border-l-2 pr-3 text-xs ${
@@ -1060,7 +1062,7 @@ function RepoGraphView({ tab }: { tab: GraphTab }): JSX.Element | null {
                       tip={isTip}
                       width={gutter.width}
                       spacing={gutter.spacing}
-                      height={rowHeight}
+                      height={item.size}
                       curve={laneCurve}
                     />
                     <span className="flex w-4 shrink-0 items-center justify-center">
@@ -1076,7 +1078,7 @@ function RepoGraphView({ tab }: { tab: GraphTab }): JSX.Element | null {
                       )}
                     </span>
                     <span className="w-14 shrink-0 font-mono text-muted">{commit.sha.slice(0, 7)}</span>
-                    <span className="flex min-w-0 max-w-[38%] shrink-0 items-center gap-1 overflow-hidden">
+                    <span className="flex max-w-[38%] min-w-0 shrink-0 flex-wrap items-center gap-1">
                       {detached && isTip && (
                         <span
                           className="inline-block shrink-0 rounded border border-accent bg-accent px-1 text-[10px] leading-4 font-semibold text-white"
@@ -1085,7 +1087,7 @@ function RepoGraphView({ tab }: { tab: GraphTab }): JSX.Element | null {
                           HEAD
                         </span>
                       )}
-                      {shown.map((ref) => (
+                      {refsForCommit.map((ref) => (
                         <span
                           key={ref.fullName}
                           className={chipClass(ref)}
@@ -1098,17 +1100,6 @@ function RepoGraphView({ tab }: { tab: GraphTab }): JSX.Element | null {
                           {ref.isHead ? `HEAD → ${ref.name}` : ref.name}
                         </span>
                       ))}
-                      {hidden > 0 && (
-                        <span
-                          className="inline-block shrink-0 rounded border border-line bg-ink/5 px-1 text-[10px] leading-4 text-muted"
-                          title={refsForCommit
-                            .slice(CHIP_LIMIT)
-                            .map((ref) => ref.name)
-                            .join('\n')}
-                        >
-                          +{hidden}
-                        </span>
-                      )}
                     </span>
                     <span className="flex min-w-0 flex-1 flex-col justify-center">
                       <span className="truncate text-ink" title={commit.subject}>
