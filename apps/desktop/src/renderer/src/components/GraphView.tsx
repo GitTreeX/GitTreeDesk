@@ -765,7 +765,7 @@ function RepoGraphView({ tab }: { tab: GraphTab }): JSX.Element | null {
                     className="w-full bg-transparent text-xs text-ink outline-none"
                   />
                 </div>
-                <div className="max-h-72 overflow-y-auto py-1">
+                <div className="max-h-72 overflow-x-hidden overflow-y-auto py-1">
                   {repoMatches.length === 0 && (
                     <p className="px-3 py-1 text-xs text-muted">{t('graph.repoPicker.empty')}</p>
                   )}
@@ -774,12 +774,15 @@ function RepoGraphView({ tab }: { tab: GraphTab }): JSX.Element | null {
                       key={candidate.gitDir}
                       type="button"
                       onClick={() => chooseRepo(candidate)}
-                      className={`flex w-full items-center gap-2 px-3 py-1 text-left hover:bg-ink/5 ${
+                      className={`flex w-full min-w-0 flex-col gap-0.5 px-3 py-1 text-left hover:bg-ink/5 ${
                         candidate.gitDir === gitDir ? 'text-accent' : 'text-ink'
                       }`}
                     >
-                      <span className="min-w-0 flex-1 truncate text-xs">{candidate.name}</span>
-                      <span className="shrink-0 font-mono text-[10px] text-muted">
+                      <span className="w-full truncate text-xs">{candidate.name}</span>
+                      <span
+                        className="w-full truncate font-mono text-[10px] leading-3 text-muted"
+                        title={candidate.relPath}
+                      >
                         {candidate.relPath}
                       </span>
                     </button>
