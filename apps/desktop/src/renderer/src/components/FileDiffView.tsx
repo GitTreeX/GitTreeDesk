@@ -204,6 +204,7 @@ export function FileDiffView({
     if (!textReady || containerRef.current === null) return
     let cancelled = false
     let diffListener: { dispose: () => void } | null = null
+    hasJumpedRef.current = false
     readyRef.current = (async () => {
       const monaco = await loadMonaco()
       if (cancelled || containerRef.current === null) return
@@ -228,10 +229,7 @@ export function FileDiffView({
         fixedOverflowWidgets: true
       })
       instance.setModel({ original, modified })
-      const syncDiffCount = (): void => {
-        hasJumpedRef.current = false
-        setDiffCount(instance.getLineChanges()?.length ?? 0)
-      }
+      const syncDiffCount = (): void => setDiffCount(instance.getLineChanges()?.length ?? 0)
       diffListener = instance.onDidUpdateDiff(syncDiffCount)
       syncDiffCount()
       const modifiedEditor = instance.getModifiedEditor()
@@ -375,8 +373,15 @@ export function FileDiffView({
       if (monaco === null || models === null || marks === null) return
       const before = response.old.text ?? ''
       const after = response.new.text ?? ''
+      const changed = models.original.getValue() !== before || models.modified.getValue() !== after
       if (models.original.getValue() !== before) models.original.setValue(before)
       if (models.modified.getValue() !== after) models.modified.setValue(after)
+      // Entering a diff lands on the first change instead of the top of the file.
+      if (changed && !hasJumpedRef.current) {
+        hasJumpedRef.current = true
+        const instance = diffRef.current
+        if (instance !== null) void instance.revealFirstDiff()
+      }
       if (hunkActions === null) {
         marks.hunk.set([])
         marks.added.set([])

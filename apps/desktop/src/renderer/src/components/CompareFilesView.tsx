@@ -80,6 +80,7 @@ export function CompareFilesView({ tab }: { tab: CompareTab }): JSX.Element {
     if (!textReady || containerRef.current === null) return
     let cancelled = false
     let diffListener: { dispose: () => void } | null = null
+    hasJumpedRef.current = false
     readyRef.current = (async () => {
       const monaco = await loadMonaco()
       if (cancelled || containerRef.current === null) return
@@ -103,10 +104,7 @@ export function CompareFilesView({ tab }: { tab: CompareTab }): JSX.Element {
         fixedOverflowWidgets: true
       })
       instance.setModel({ original, modified })
-      const syncDiffCount = (): void => {
-        hasJumpedRef.current = false
-        setDiffCount(instance.getLineChanges()?.length ?? 0)
-      }
+      const syncDiffCount = (): void => setDiffCount(instance.getLineChanges()?.length ?? 0)
       diffListener = instance.onDidUpdateDiff(syncDiffCount)
       syncDiffCount()
       modelsRef.current = { original, modified }
@@ -137,8 +135,17 @@ export function CompareFilesView({ tab }: { tab: CompareTab }): JSX.Element {
       const models = modelsRef.current
       if (models === null) return
       const [left, right] = sides
-      if (models.original.getValue() !== (left.text ?? '')) models.original.setValue(left.text ?? '')
-      if (models.modified.getValue() !== (right.text ?? '')) models.modified.setValue(right.text ?? '')
+      const before = left.text ?? ''
+      const after = right.text ?? ''
+      const changed = models.original.getValue() !== before || models.modified.getValue() !== after
+      if (models.original.getValue() !== before) models.original.setValue(before)
+      if (models.modified.getValue() !== after) models.modified.setValue(after)
+      // Entering a comparison lands on the first change instead of the top of the file.
+      if (changed && !hasJumpedRef.current) {
+        hasJumpedRef.current = true
+        const instance = diffRef.current
+        if (instance !== null) void instance.revealFirstDiff()
+      }
     })()
   }, [sides, textReady])
 
