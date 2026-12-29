@@ -202,6 +202,29 @@ export function FileDiffView({
     return parsedRef.current.hunks
   }, [response, hunkActions])
 
+  /**
+   * Lands on the first difference once. It reads the diff Monaco has actually
+   * computed — waiting for `onDidUpdateDiff`, because a freshly created editor
+   * briefly reports an empty diff for the blank models it was born with. The
+   * request stays pending while the view is hidden or still loading, so a tab
+   * restored in the background lands on its first change the moment it is shown.
+   */
+  const revealFirstDiff = useCallback((): void => {
+    if (!pendingRevealRef.current || !contentAppliedRef.current) return
+    const instance = diffRef.current
+    const container = containerRef.current
+    if (instance === null || container === null) return
+    // An inactive tab is display:none and has no viewport to scroll in.
+    if (container.clientWidth === 0 || container.clientHeight === 0) return
+    const first = instance.getLineChanges()?.[0]
+    if (first === undefined) return
+    pendingRevealRef.current = false
+    const modified = instance.getModifiedEditor()
+    const line = Math.max(1, first.modifiedStartLineNumber)
+    modified.setPosition({ lineNumber: line, column: 1 })
+    modified.revealLineInCenter(line)
+  }, [])
+
   // The Monaco instance lives as long as the file it shows: a reload only swaps the model contents,
   // which keeps the viewport and spares the reader a rebuild of the diff.
   useEffect(() => {
@@ -235,7 +258,10 @@ export function FileDiffView({
       })
       instance.setModel({ original, modified })
       const syncDiffCount = (): void => setDiffCount(instance.getLineChanges()?.length ?? 0)
-      diffListener = instance.onDidUpdateDiff(syncDiffCount)
+      diffListener = instance.onDidUpdateDiff(() => {
+        syncDiffCount()
+        revealFirstDiff()
+      })
       syncDiffCount()
       const modifiedEditor = instance.getModifiedEditor()
       monacoRef.current = monaco
@@ -301,23 +327,7 @@ export function FileDiffView({
       models?.original.dispose()
       models?.modified.dispose()
     }
-  }, [textReady, filePath])
-
-  /**
-   * Scrolls to the first difference once. The request stays pending while the
-   * view is hidden or still loading, so a tab restored in the background lands
-   * on its first change the moment it is shown.
-   */
-  const revealFirstDiff = useCallback((): void => {
-    if (!pendingRevealRef.current || !contentAppliedRef.current) return
-    const instance = diffRef.current
-    const container = containerRef.current
-    if (instance === null || container === null) return
-    // An inactive tab is display:none and has no viewport to scroll in.
-    if (container.clientWidth === 0 || container.clientHeight === 0) return
-    pendingRevealRef.current = false
-    void instance.revealFirstDiff()
-  }, [])
+  }, [textReady, filePath, revealFirstDiff])
 
   useEffect(() => {
     if (!textReady) return
@@ -400,12 +410,11 @@ export function FileDiffView({
       if (monaco === null || models === null || marks === null) return
       const before = response.old.text ?? ''
       const after = response.new.text ?? ''
-      const changed = models.original.getValue() !== before || models.modified.getValue() !== after
       if (models.original.getValue() !== before) models.original.setValue(before)
       if (models.modified.getValue() !== after) models.modified.setValue(after)
       contentAppliedRef.current = true
       // Entering a diff lands on the first change instead of the top of the file.
-      if (changed) revealFirstDiff()
+      // The computed diff for this text arrives asynchronously; `onDidUpdateDiff` reveals it.
       if (hunkActions === null) {
         marks.hunk.set([])
         marks.added.set([])
@@ -443,7 +452,7 @@ export function FileDiffView({
       marks.added.set(dots(additions))
       marks.deleted.set(dots(deletions))
     })()
-  }, [response, hunks, hunkActions, runLine, runHunk, revealFirstDiff, t])
+  }, [response, hunks, hunkActions, runLine, runHunk, t])
 
   // Re-opening the same commit file asks the already-mounted view to land on its first change again.
   const revealTicket = tab.kind === 'commit' ? (tab.revealTicket ?? 0) : 0
@@ -563,13 +572,12 @@ export function FileDiffView({
     const instance = diffRef.current
     if (instance === null) return
     if (direction === 'next' && pendingRevealRef.current) {
-      pendingRevealRef.current = false
-      void instance.revealFirstDiff()
-      return
+      revealFirstDiff()
+      if (!pendingRevealRef.current) return
     }
     pendingRevealRef.current = false
     instance.goToDiff(direction)
-  }, [])
+  }, [revealFirstDiff])
 
   // The active tab's diff commands route through this entry while a text diff with changes is shown.
   useEffect(() => {

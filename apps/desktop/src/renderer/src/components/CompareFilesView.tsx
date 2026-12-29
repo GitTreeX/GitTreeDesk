@@ -77,6 +77,29 @@ export function CompareFilesView({ tab }: { tab: CompareTab }): JSX.Element {
   const textReady = view !== null && view.kind === 'text'
   const showingSideBySide = sideBySide && !narrow
 
+  /**
+   * Lands on the first difference once. It reads the diff Monaco has actually
+   * computed — waiting for `onDidUpdateDiff`, because a freshly created editor
+   * briefly reports an empty diff for the blank models it was born with. The
+   * request stays pending while the view is hidden or still loading, so a tab
+   * restored in the background lands on its first change the moment it is shown.
+   */
+  const revealFirstDiff = useCallback((): void => {
+    if (!pendingRevealRef.current || !contentAppliedRef.current) return
+    const instance = diffRef.current
+    const container = containerRef.current
+    if (instance === null || container === null) return
+    // An inactive tab is display:none and has no viewport to scroll in.
+    if (container.clientWidth === 0 || container.clientHeight === 0) return
+    const first = instance.getLineChanges()?.[0]
+    if (first === undefined) return
+    pendingRevealRef.current = false
+    const modified = instance.getModifiedEditor()
+    const line = Math.max(1, first.modifiedStartLineNumber)
+    modified.setPosition({ lineNumber: line, column: 1 })
+    modified.revealLineInCenter(line)
+  }, [])
+
   // The Monaco instance lives as long as the pair it shows: reloading only refills the two models.
   useEffect(() => {
     if (!textReady || containerRef.current === null) return
@@ -108,7 +131,10 @@ export function CompareFilesView({ tab }: { tab: CompareTab }): JSX.Element {
       })
       instance.setModel({ original, modified })
       const syncDiffCount = (): void => setDiffCount(instance.getLineChanges()?.length ?? 0)
-      diffListener = instance.onDidUpdateDiff(syncDiffCount)
+      diffListener = instance.onDidUpdateDiff(() => {
+        syncDiffCount()
+        revealFirstDiff()
+      })
       syncDiffCount()
       modelsRef.current = { original, modified }
       diffRef.current = instance
@@ -128,23 +154,7 @@ export function CompareFilesView({ tab }: { tab: CompareTab }): JSX.Element {
       models?.original.dispose()
       models?.modified.dispose()
     }
-  }, [textReady, tab.leftPath, tab.rightPath])
-
-  /**
-   * Scrolls to the first difference once. The request stays pending while the
-   * view is hidden or still loading, so a tab restored in the background lands
-   * on its first change the moment it is shown.
-   */
-  const revealFirstDiff = useCallback((): void => {
-    if (!pendingRevealRef.current || !contentAppliedRef.current) return
-    const instance = diffRef.current
-    const container = containerRef.current
-    if (instance === null || container === null) return
-    // An inactive tab is display:none and has no viewport to scroll in.
-    if (container.clientWidth === 0 || container.clientHeight === 0) return
-    pendingRevealRef.current = false
-    void instance.revealFirstDiff()
-  }, [])
+  }, [textReady, tab.leftPath, tab.rightPath, revealFirstDiff])
 
   // A fresh read of the same pair lands in the editors that are already on screen.
   useEffect(() => {
@@ -156,14 +166,13 @@ export function CompareFilesView({ tab }: { tab: CompareTab }): JSX.Element {
       const [left, right] = sides
       const before = left.text ?? ''
       const after = right.text ?? ''
-      const changed = models.original.getValue() !== before || models.modified.getValue() !== after
       if (models.original.getValue() !== before) models.original.setValue(before)
       if (models.modified.getValue() !== after) models.modified.setValue(after)
       contentAppliedRef.current = true
       // Entering a comparison lands on the first change instead of the top of the file.
-      if (changed) revealFirstDiff()
+      // The computed diff for this text arrives asynchronously; `onDidUpdateDiff` reveals it.
     })()
-  }, [sides, textReady, revealFirstDiff])
+  }, [sides, textReady])
 
   useEffect(() => {
     if (!textReady) return
@@ -213,13 +222,12 @@ export function CompareFilesView({ tab }: { tab: CompareTab }): JSX.Element {
     const instance = diffRef.current
     if (instance === null) return
     if (direction === 'next' && pendingRevealRef.current) {
-      pendingRevealRef.current = false
-      void instance.revealFirstDiff()
-      return
+      revealFirstDiff()
+      if (!pendingRevealRef.current) return
     }
     pendingRevealRef.current = false
     instance.goToDiff(direction)
-  }, [])
+  }, [revealFirstDiff])
 
   // The active tab's diff commands route through this entry while a text diff with changes is shown.
   useEffect(() => {
