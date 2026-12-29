@@ -778,7 +778,13 @@ function RepoGraphView({ tab }: { tab: GraphTab }): JSX.Element | null {
       items.push({
         divider: true,
         label: t('graph.menu.copySha'),
-        onSelect: () => copyText(selectedStash.commit.sha)
+        onSelect: () => copyText(selectedStash.commit.sha.slice(0, 7)),
+        submenu: [
+          {
+            label: t('graph.menu.copyFullSha'),
+            onSelect: () => copyText(selectedStash.commit.sha)
+          }
+        ]
       })
       items.push({
         label: t('graph.menu.copyStash'),
@@ -880,7 +886,13 @@ function RepoGraphView({ tab }: { tab: GraphTab }): JSX.Element | null {
       items.push({
         divider: true,
         label: t('graph.menu.copySha'),
-        onSelect: () => copyText(single.sha)
+        onSelect: () => copyText(single.sha.slice(0, 7)),
+        submenu: [
+          {
+            label: t('graph.menu.copyFullSha'),
+            onSelect: () => copyText(single.sha)
+          }
+        ]
       })
       items.push({
         label: t('graph.menu.copyRef'),
@@ -950,11 +962,13 @@ function RepoGraphView({ tab }: { tab: GraphTab }): JSX.Element | null {
     return [
       {
         label: t('graph.details.copyShortId'),
-        onSelect: () => copyText(shaMenu.sha.slice(0, 7))
-      },
-      {
-        label: t('graph.details.copyLongId'),
-        onSelect: () => copyText(shaMenu.sha)
+        onSelect: () => copyText(shaMenu.sha.slice(0, 7)),
+        submenu: [
+          {
+            label: t('graph.details.copyLongId'),
+            onSelect: () => copyText(shaMenu.sha)
+          }
+        ]
       }
     ]
   }, [copyText, shaMenu, t])
