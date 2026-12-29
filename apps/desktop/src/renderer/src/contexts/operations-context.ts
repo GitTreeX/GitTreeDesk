@@ -116,6 +116,11 @@ export interface OperationsValue {
     remotes: readonly string[],
     options?: { hasUpstream?: boolean }
   ) => void
+  /**
+   * Confirms, then deletes a local branch. A branch that is not fully merged
+   * asks for a second confirmation and is backed up so the deletion can be undone.
+   */
+  deleteBranch: (record: RepoRecord, branch: string) => void
   fetchOptions: FetchOptions
   setFetchOptions: (next: FetchOptions) => void
   output: readonly OutputEntry[]

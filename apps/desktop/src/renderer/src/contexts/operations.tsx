@@ -111,6 +111,13 @@ interface PushRunOptions {
   publish: boolean
 }
 
+interface BranchDeleteAsk {
+  /** `confirm` deletes with `-d`; `unmerged` confirms retrying with `-D` after the refusal. */
+  phase: 'confirm' | 'unmerged'
+  record: RepoRecord
+  branch: string
+}
+
 interface WorktreeAsk {
   /** `confirm` starts the action; `dirty` forces a dirty worktree; `unmerged` forces its branch deletion. */
   phase: 'confirm' | 'dirty' | 'unmerged'
@@ -201,6 +208,7 @@ export function OperationsProvider({ children }: { children: ReactNode }): JSX.E
   const [opAsk, setOpAsk] = useState<OpAsk | null>(null)
   const [rebaseAsk, setRebaseAsk] = useState<RebaseAsk | null>(null)
   const [pushAsk, setPushAsk] = useState<PushAsk | null>(null)
+  const [branchDeleteAsk, setBranchDeleteAsk] = useState<BranchDeleteAsk | null>(null)
   const [worktreeAsk, setWorktreeAsk] = useState<WorktreeAsk | null>(null)
   const [worktreeFocus, setWorktreeFocus] = useState<string | null>(null)
   const [submoduleAsk, setSubmoduleAsk] = useState<SubmoduleAsk | null>(null)
@@ -995,6 +1003,57 @@ export function OperationsProvider({ children }: { children: ReactNode }): JSX.E
     [runPush]
   )
 
+  const deleteBranchNow = useCallback(
+    async (record: RepoRecord, branch: string, force: boolean): Promise<void> => {
+      try {
+        const result = await api.invoke('git:branchDelete', {
+          gitDir: record.gitDir,
+          name: branch,
+          ...(force ? { force: true } : {})
+        })
+        // Deleting a ref changes the graph even when HEAD stays put.
+        reloadGraph(record.gitDir)
+        const backup = result.backup
+        if (backup !== null) {
+          notify({
+            message: t('branches.deletedBackup', { name: branch }),
+            action: {
+              label: t('branches.undo'),
+              run: () => {
+                void (async () => {
+                  try {
+                    await api.invoke('git:branchCreate', {
+                      gitDir: record.gitDir,
+                      name: branch,
+                      startPoint: backup.sha
+                    })
+                    reloadGraph(record.gitDir)
+                    notify({ message: t('branches.restored', { name: branch }) })
+                  } catch (failure) {
+                    notifyServiceError(failure, t)
+                  }
+                })()
+              }
+            }
+          })
+        } else {
+          notify({ message: t('branches.deleted', { name: branch }) })
+        }
+      } catch (failure) {
+        if (!force && isBranchUnmergedRefusal(failure)) {
+          setBranchDeleteAsk({ record, branch, phase: 'unmerged' })
+          return
+        }
+        notifyServiceError(failure, t)
+      }
+    },
+    [reloadGraph, t]
+  )
+
+  const deleteBranch = useCallback((record: RepoRecord, branch: string) => {
+    setBranchDeleteAsk({ record, branch, phase: 'confirm' })
+  }, [])
+
   const value = useMemo<OperationsValue>(
     () => ({
       openBranches,
@@ -1034,6 +1093,7 @@ export function OperationsProvider({ children }: { children: ReactNode }): JSX.E
       pullRepos,
       pushBranch,
       pushToRemotes,
+      deleteBranch,
       fetchOptions,
       setFetchOptions,
       output,
@@ -1079,6 +1139,7 @@ export function OperationsProvider({ children }: { children: ReactNode }): JSX.E
       pullRepos,
       pushBranch,
       pushToRemotes,
+      deleteBranch,
       fetchOptions,
       setFetchOptions,
       output,
@@ -1347,6 +1408,35 @@ export function OperationsProvider({ children }: { children: ReactNode }): JSX.E
             })
           }}
           onClose={() => setPushAsk(null)}
+        />
+      )}
+
+      {branchDeleteAsk?.phase === 'confirm' && (
+        <ConfirmDialog
+          title={t('branches.deleteTitle', { name: branchDeleteAsk.branch })}
+          body={t('branches.deleteBody')}
+          confirmLabel={t('branches.deleteAction')}
+          danger
+          onConfirm={() => {
+            const ask = branchDeleteAsk
+            setBranchDeleteAsk(null)
+            void deleteBranchNow(ask.record, ask.branch, false)
+          }}
+          onClose={() => setBranchDeleteAsk(null)}
+        />
+      )}
+      {branchDeleteAsk?.phase === 'unmerged' && (
+        <ConfirmDialog
+          title={t('branches.deleteUnmergedTitle', { name: branchDeleteAsk.branch })}
+          body={t('branches.deleteUnmergedBody')}
+          confirmLabel={t('branches.deleteAction')}
+          danger
+          onConfirm={() => {
+            const ask = branchDeleteAsk
+            setBranchDeleteAsk(null)
+            void deleteBranchNow(ask.record, ask.branch, true)
+          }}
+          onClose={() => setBranchDeleteAsk(null)}
         />
       )}
 

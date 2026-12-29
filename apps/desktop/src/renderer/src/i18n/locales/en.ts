@@ -1016,6 +1016,8 @@ const en = {
       createBranch: 'Create Branch Here…',
       createTag: 'Create Tag Here…',
       push: 'Push to Remote…',
+      deleteBranch: 'Delete Branch “{{branch}}”…',
+      deleteBranchNone: 'Delete Branch…',
       cherryPick: 'Cherry-pick…',
       revert: 'Revert…',
       cherryPickMany: 'Cherry-pick {{count}} Commits…',

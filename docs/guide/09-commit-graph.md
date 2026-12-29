@@ -50,6 +50,7 @@ Right-click any commit (or use the details panel):
 | Checkout commit | detached HEAD with "Create branch here" banner |
 | Create branch here / Create tag here | picker dialogs |
 | Push to remote… | pushes the branch at that commit (or the current branch); the dialog preselects every remote and lets you uncheck any before confirming |
+| Delete branch… | deletes the local branch at that commit (a branch checked out here is skipped); an unmerged branch asks again and keeps a backup for undo |
 | Cherry-pick / Revert | one commit or a multi-selected batch, with the `--no-commit` option (page 06) |
 | Reset current branch to here | soft / mixed / hard (page 06) |
 | Rebase current onto this commit | |

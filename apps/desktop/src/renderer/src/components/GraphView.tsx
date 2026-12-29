@@ -612,6 +612,18 @@ function RepoGraphView({ tab }: { tab: GraphTab }): JSX.Element | null {
           })
         }
       })
+      const deleteTarget =
+        commitRefs.find((ref) => ref.kind === 'branch' && !ref.isHead) ?? null
+      items.push({
+        label:
+          deleteTarget !== null
+            ? t('graph.menu.deleteBranch', { branch: deleteTarget.name })
+            : t('graph.menu.deleteBranchNone'),
+        disabled: deleteTarget === null || record.kind === 'bare',
+        onSelect: () => {
+          if (deleteTarget !== null) operations.deleteBranch(record, deleteTarget.name)
+        }
+      })
       items.push({
         divider: true,
         label: t('graph.menu.cherryPick'),
