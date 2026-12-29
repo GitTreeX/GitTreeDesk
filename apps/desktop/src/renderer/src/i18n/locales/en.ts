@@ -969,7 +969,7 @@ const en = {
       open: 'Open this commit in its repository graph'
     },
     toolbar: {
-      search: 'Filter messages…',
+      search: 'Filter messages or commit IDs…',
       author: 'Author',
       path: 'Path',
       since: 'Since',

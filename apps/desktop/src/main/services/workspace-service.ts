@@ -188,6 +188,7 @@ import {
   encodeUndoState,
   fetchRemote,
   fileHistory,
+  findCommitsByIdPrefix,
   GitCommandError,
   GitPool,
   hasPendingSubmoduleEntry,
@@ -206,6 +207,7 @@ import {
   loadRebasePlan,
   lockWorktree,
   logCommits,
+  looksLikeCommitId,
   mergeAbort,
   mergeContinue,
   mergeRepo,
@@ -1170,23 +1172,39 @@ async restoreLast(): Promise<WorkspaceRestoreResponse> {
     const start = request.revs === undefined ? ({ all: true } as const) : { revs: request.revs }
     const firstPage = request.skip === undefined || request.skip === 0
     try {
+      // A bare commit id in the search box looks up matching commits instead of
+      // grepping messages; other text, and ids that match nothing, still grep.
+      const query = request.grep?.trim() ?? ''
+      const idMatches = looksLikeCommitId(query)
+        ? await findCommitsByIdPrefix({ repoPath: record.path, prefix: query })
+        : []
+      const byId = idMatches.length > 0
+      const skip = request.skip ?? 0
+      const limit = request.limit ?? 50
       const [page, marks, refs, total] = await Promise.all([
-        logCommits({
-          repoPath: record.path,
-          ...start,
-          ...filters,
-          path: request.path,
-          topoOrder: true,
-          maxCount: request.limit,
-          skip: request.skip
-        }),
+        byId
+          ? Promise.resolve({
+              commits: idMatches.slice(skip, skip + limit),
+              hasMore: idMatches.length > skip + limit
+            })
+          : logCommits({
+              repoPath: record.path,
+              ...start,
+              ...filters,
+              path: request.path,
+              topoOrder: true,
+              maxCount: request.limit,
+              skip: request.skip
+            }),
         // The marks describe HEAD against its upstream, so appended pages reuse them.
         firstPage
           ? readUpstreamMarks({ repoPath: record.path })
           : Promise.resolve({ upstream: null, outgoing: [], incoming: [] }),
         listRefs({ repoPath: record.path }),
         request.countTotal === true
-          ? countCommits({ repoPath: record.path, ...start, ...filters, path: request.path })
+          ? byId
+            ? Promise.resolve(idMatches.length)
+            : countCommits({ repoPath: record.path, ...start, ...filters, path: request.path })
           : Promise.resolve(null)
       ])
       return {

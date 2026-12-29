@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createBackupRef, listBackupRefs, BACKUP_REF_PREFIX } from '../src/backup'
-import { logCommits } from '../src/log'
+import { findCommitsByIdPrefix, logCommits, looksLikeCommitId } from '../src/log'
 import { listRefs } from '../src/refs'
 import { resolveRepoDirs } from '../src/repo'
 import { runGitOrThrow } from '../src/run'
@@ -179,6 +179,48 @@ describe('log against a real repository', () => {
     async () => {
       const repo = await initRepo()
       await expect(logCommits({ repoPath: repo })).resolves.toEqual({ commits: [], hasMore: false })
+    },
+    30_000
+  )
+})
+
+describe('commit id search against a real repository', () => {
+  it(
+    'matches full, abbreviated and uppercase commit ids while ignoring non-commit objects',
+    async () => {
+      const repo = await initRepo()
+      await write(repo, 'a.txt', 'alpha\n')
+      await git(repo, ['add', '.'])
+      await commit(repo, 'first')
+      await commit(repo, 'second')
+
+      const all = await logCommits({ repoPath: repo, maxCount: 5 })
+      const second = all.commits[0]
+      const first = all.commits[1]
+      expect(second?.subject).toBe('second')
+      expect(first?.subject).toBe('first')
+
+      expect(looksLikeCommitId('abc')).toBe(false)
+      expect(looksLikeCommitId('fix bug')).toBe(false)
+      expect(looksLikeCommitId(second?.sha.slice(0, 7) ?? '')).toBe(true)
+
+      const abbreviated = await findCommitsByIdPrefix({
+        repoPath: repo,
+        prefix: second?.sha.slice(0, 7) ?? ''
+      })
+      expect(abbreviated.map((entry) => entry.sha)).toEqual([second?.sha])
+      expect(abbreviated[0]?.subject).toBe('second')
+
+      const upper = await findCommitsByIdPrefix({
+        repoPath: repo,
+        prefix: (first?.sha ?? '').toUpperCase()
+      })
+      expect(upper.map((entry) => entry.sha)).toEqual([first?.sha])
+
+      const blob = (await git(repo, ['hash-object', '-w', 'a.txt'])).trim()
+      expect(blob).toMatch(sha40)
+      expect(await findCommitsByIdPrefix({ repoPath: repo, prefix: blob.slice(0, 7) })).toEqual([])
+      expect(await findCommitsByIdPrefix({ repoPath: repo, prefix: 'ffffffff' })).toEqual([])
     },
     30_000
   )

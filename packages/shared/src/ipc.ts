@@ -767,7 +767,7 @@ export interface GitGraphRequest {
   since?: string
   /** `--until` boundary. */
   until?: string
-  /** Case-insensitive literal substring of the commit message. */
+  /** Case-insensitive literal substring of the commit message, or a full/abbreviated commit id (4+ hex digits). */
   grep?: string
   /** Repo-relative path restricting the history to one file or directory. */
   path?: string

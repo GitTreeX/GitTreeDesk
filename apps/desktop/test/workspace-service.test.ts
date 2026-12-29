@@ -1685,6 +1685,20 @@ describe('submodule operations', () => {
 
     const head = await instance.gitGraph({ gitDir, revs: ['HEAD'] })
     expect(head.commits).toHaveLength(3)
+
+    const thirdSha = page.commits[0]?.sha ?? ''
+    const byShortId = await instance.gitGraph({ gitDir, grep: thirdSha.slice(0, 7), countTotal: true })
+    expect(byShortId.commits.map((commit) => commit.sha)).toEqual([thirdSha])
+    expect(byShortId.total).toBe(1)
+
+    const byFullId = await instance.gitGraph({ gitDir, grep: thirdSha })
+    expect(byFullId.commits.map((commit) => commit.sha)).toEqual([thirdSha])
+
+    const byMessage = await instance.gitGraph({ gitDir, grep: 'sec' })
+    expect(byMessage.commits.map((commit) => commit.subject)).toEqual(['second'])
+
+    const unknownId = await instance.gitGraph({ gitDir, grep: 'ffffffff' })
+    expect(unknownId.commits).toEqual([])
   })
 
   it('folds several checkouts into one activity timeline', async () => {

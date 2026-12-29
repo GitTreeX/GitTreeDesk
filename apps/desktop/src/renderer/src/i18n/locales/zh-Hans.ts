@@ -952,7 +952,7 @@ export const zhHansResource: TranslationResource = {
       open: '在该仓库的提交图中打开这次提交'
     },
     toolbar: {
-      search: '筛选提交消息…',
+      search: '筛选提交消息或提交 ID…',
       author: '作者',
       path: '路径',
       since: '起始日期',

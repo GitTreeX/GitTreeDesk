@@ -5,6 +5,8 @@ import { LITERAL_PATHS_ENV } from './staging'
 
 const FORMAT = ['%H', '%P', '%an', '%ae', '%aI', '%cn', '%ce', '%cI', '%s', '%D', '%b'].join('%x00')
 const FIELDS_PER_COMMIT = 11
+const COMMIT_ID_QUERY = /^[0-9a-f]{4,64}$/i
+const COMMIT_ID_MATCH_LIMIT = 200
 
 function parseDecoration(value: string): string[] {
   if (value.length === 0) return []
@@ -39,6 +41,59 @@ export function parseLog(stdout: string): CommitInfo[] {
     commits.push(commitFromFields(tokens.slice(i, i + FIELDS_PER_COMMIT)))
   }
   return commits
+}
+
+/** True when the text could be a full or abbreviated commit id. */
+export function looksLikeCommitId(value: string): boolean {
+  return COMMIT_ID_QUERY.test(value)
+}
+
+export interface CommitIdSearchOptions {
+  repoPath: string
+  /** Full or abbreviated hex object id (at least four digits). */
+  prefix: string
+  /** Upper bound on commits returned; defaults to {@link COMMIT_ID_MATCH_LIMIT}. */
+  limit?: number
+  signal?: AbortSignal
+}
+
+/**
+ * Commits whose object id starts with `prefix`. Every object sharing the prefix
+ * is collected first and non-commits are dropped, so a short ambiguous prefix
+ * returns all matching commits instead of failing.
+ */
+export async function findCommitsByIdPrefix(options: CommitIdSearchOptions): Promise<CommitInfo[]> {
+  const prefix = options.prefix.trim().toLowerCase()
+  if (!looksLikeCommitId(prefix)) return []
+  const runOptions = { cwd: options.repoPath, signal: options.signal }
+
+  const objects = await runGit(['rev-parse', `--disambiguate=${prefix}`], runOptions)
+  if (objects.code !== 0) return []
+  const candidates = objects.stdout
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0)
+  if (candidates.length === 0) return []
+
+  const typed = await runGit(['cat-file', '--batch-check=%(objectname) %(objecttype)'], {
+    ...runOptions,
+    input: `${candidates.join('\n')}\n`
+  })
+  if (typed.code !== 0) return []
+  const shas = typed.stdout
+    .split('\n')
+    .map((line) => line.trim().split(' '))
+    .filter((parts) => parts.length === 2 && parts[1] === 'commit')
+    .map((parts) => parts[0] as string)
+  if (shas.length === 0) return []
+
+  const limit = Math.max(1, options.limit ?? COMMIT_ID_MATCH_LIMIT)
+  const shown = await runGit(
+    ['log', '-z', '--no-walk=unsorted', `--format=${FORMAT}`, ...shas.slice(0, limit)],
+    runOptions
+  )
+  if (shown.code !== 0) return []
+  return parseLog(shown.stdout)
 }
 
 export interface LogFilters {
