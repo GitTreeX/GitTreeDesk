@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type JSX, type Mouse
 import { useTranslation } from 'react-i18next'
 import type { DiffSource, FileHistoryEntry, GitDiffResponse, GitRef } from '@gitreedesk/shared'
 import { api } from '../api'
+import { useCommands } from '../contexts/commands'
 import {
   useEditor,
   EMPTY_TREE_SHA,
@@ -32,7 +33,7 @@ import {
 import { notify, notifyError } from '../notify'
 import { compareSourceItems, sameSource } from '../lib/compare-sources'
 import { ContextMenu, type ContextMenuItem } from './ContextMenu'
-import { EmptyPanel, ImagePairView, SideLabel, ToolbarChip, formatSize } from './DiffParts'
+import { EmptyPanel, ImagePairView, SideLabel, ToolbarAction, ToolbarChip, formatSize } from './DiffParts'
 
 type ApplyMode = 'stage' | 'unstage' | 'revert'
 
@@ -100,6 +101,7 @@ export function FileDiffView({
   headerExtra?: JSX.Element
 }): JSX.Element {
   const { t } = useTranslation()
+  const { keybindings } = useCommands()
   const editorCtx = useEditor()
   const externalTools = useExternalTools()
   const terminal = useTerminal()
@@ -111,6 +113,7 @@ export function FileDiffView({
   const [stale, setStale] = useState(false)
   const [sideBySide, setSideBySide] = useState(true)
   const [narrow, setNarrow] = useState(false)
+  const [diffCount, setDiffCount] = useState(0)
   const [ignoreWhitespace, setIgnoreWhitespace] = useState(true)
   const [hunkMenu, setHunkMenu] = useState<{ x: number; y: number; index: number } | null>(null)
   const [lineMenu, setLineMenu] = useState<{ x: number; y: number; target: LineTarget } | null>(null)
@@ -127,6 +130,8 @@ export function FileDiffView({
   const marksRef = useRef<{ hunk: DecorationCollection; added: DecorationCollection; deleted: DecorationCollection } | null>(null)
   const glyphRef = useRef<GlyphState | null>(null)
   const readyRef = useRef<Promise<void> | null>(null)
+  /** Diff navigation starts at the first difference, not after a cursor parked on line 1. */
+  const hasJumpedRef = useRef(false)
   const ignoreStaleUntilRef = useRef(0)
   const parsedRef = useRef<ParsedPatch>(parsePatch(''))
   const sources = useMemo(() => sourcesOf(tab), [tab])
@@ -198,6 +203,7 @@ export function FileDiffView({
   useEffect(() => {
     if (!textReady || containerRef.current === null) return
     let cancelled = false
+    let diffListener: { dispose: () => void } | null = null
     readyRef.current = (async () => {
       const monaco = await loadMonaco()
       if (cancelled || containerRef.current === null) return
@@ -222,6 +228,12 @@ export function FileDiffView({
         fixedOverflowWidgets: true
       })
       instance.setModel({ original, modified })
+      const syncDiffCount = (): void => {
+        hasJumpedRef.current = false
+        setDiffCount(instance.getLineChanges()?.length ?? 0)
+      }
+      diffListener = instance.onDidUpdateDiff(syncDiffCount)
+      syncDiffCount()
       const modifiedEditor = instance.getModifiedEditor()
       monacoRef.current = monaco
       modelsRef.current = { original, modified }
@@ -270,6 +282,8 @@ export function FileDiffView({
     })()
     return () => {
       cancelled = true
+      diffListener?.dispose()
+      diffListener = null
       const instance = diffRef.current
       const models = modelsRef.current
       monacoRef.current = null
@@ -505,6 +519,29 @@ export function FileDiffView({
 
   const reload = useCallback((): void => setReloadKey((current) => current + 1), [])
 
+  const canJumpDiff = textReady && diffCount > 0
+
+  const jumpToDiff = useCallback((direction: 'next' | 'previous'): void => {
+    const instance = diffRef.current
+    if (instance === null) return
+    if (direction === 'next' && !hasJumpedRef.current) {
+      hasJumpedRef.current = true
+      void instance.revealFirstDiff()
+      return
+    }
+    hasJumpedRef.current = true
+    instance.goToDiff(direction)
+  }, [])
+
+  // The active tab's diff commands route through this entry while a text diff with changes is shown.
+  useEffect(() => {
+    if (!canJumpDiff) return
+    editorCtx.diffActions.current.set(tab.id, { goToDiff: jumpToDiff })
+    return () => {
+      editorCtx.diffActions.current.delete(tab.id)
+    }
+  }, [canJumpDiff, editorCtx.diffActions, jumpToDiff, tab.id])
+
   const hunkMenuItems = useMemo((): ContextMenuItem[] => {
     if (hunkMenu === null) return []
     const items: ContextMenuItem[] = []
@@ -563,6 +600,18 @@ export function FileDiffView({
             </span>
           )}
           <span className="min-w-0 flex-1" />
+          <ToolbarAction
+            label={t('diff.previousDiff')}
+            shortcut={keybindings.formatFor('diff.previous')}
+            disabled={!canJumpDiff}
+            onClick={() => jumpToDiff('previous')}
+          />
+          <ToolbarAction
+            label={t('diff.nextDiff')}
+            shortcut={keybindings.formatFor('diff.next')}
+            disabled={!canJumpDiff}
+            onClick={() => jumpToDiff('next')}
+          />
           <ToolbarChip
             active={showingSideBySide}
             disabled={narrow}

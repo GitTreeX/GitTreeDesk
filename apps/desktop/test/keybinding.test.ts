@@ -130,6 +130,16 @@ describe('buildBindings', () => {
     expect(resolved.find((binding) => binding.command === 'view.dismiss')?.display).toBe('Esc')
   })
 
+  it('binds jumping between diff differences to Alt+F5 and Alt+Shift+F5', () => {
+    const resolved = buildBindings('win32')
+    const next = resolved.find((binding) => binding.command === 'diff.next')
+    const previous = resolved.find((binding) => binding.command === 'diff.previous')
+    expect(next?.display).toBe('Alt+F5')
+    expect(previous?.display).toBe('Alt+Shift+F5')
+    expect(next?.allowInInput).toBe(true)
+    expect(previous?.allowInInput).toBe(true)
+  })
+
   it('skips malformed entries', () => {
     const resolved = buildBindings('win32', [
       { command: 'a', keys: 'Nope+Nope+X2' },

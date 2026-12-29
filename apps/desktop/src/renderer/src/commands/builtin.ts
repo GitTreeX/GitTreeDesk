@@ -32,6 +32,8 @@ export const COMMAND_IDS = {
   quickOpen: 'editor.quickOpen',
   navigateBack: 'editor.navigateBack',
   navigateForward: 'editor.navigateForward',
+  previousDiff: 'diff.previous',
+  nextDiff: 'diff.next',
   cycleTheme: 'appearance.cycleTheme',
   toggleLocale: 'appearance.toggleLocale',
   openSettings: 'settings.open',
@@ -112,6 +114,8 @@ export interface BuiltinContext {
   editorNavigateBack: () => void
   editorCanNavigateForward: () => boolean
   editorNavigateForward: () => void
+  diffCanNavigate: () => boolean
+  diffNavigate: (direction: 'next' | 'previous') => void
   commitCanRun: () => boolean
   commitStaged: () => void
   gitBranches: () => void
@@ -351,6 +355,20 @@ export function createBuiltinCommands(get: () => BuiltinContext): CommandDefinit
       categoryKey: 'commands.categories.editor',
       enabled: () => get().editorCanNavigateForward(),
       run: () => get().editorNavigateForward()
+    },
+    {
+      id: COMMAND_IDS.previousDiff,
+      titleKey: 'commands.previousDiff',
+      categoryKey: 'commands.categories.editor',
+      enabled: () => get().diffCanNavigate(),
+      run: () => get().diffNavigate('previous')
+    },
+    {
+      id: COMMAND_IDS.nextDiff,
+      titleKey: 'commands.nextDiff',
+      categoryKey: 'commands.categories.editor',
+      enabled: () => get().diffCanNavigate(),
+      run: () => get().diffNavigate('next')
     },
     {
       id: COMMAND_IDS.cycleTheme,

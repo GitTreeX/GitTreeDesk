@@ -31,6 +31,8 @@ export const DEFAULT_BINDINGS: readonly DefaultBinding[] = [
   { command: 'editor.quickOpen', keys: 'Mod+P', allowInInput: true },
   { command: 'editor.navigateBack', keys: 'Alt+Left', allowInInput: true },
   { command: 'editor.navigateForward', keys: 'Alt+Right', allowInInput: true },
+  { command: 'diff.previous', keys: 'Alt+Shift+F5', allowInInput: true },
+  { command: 'diff.next', keys: 'Alt+F5', allowInInput: true },
   { command: 'git.fetchRepo', keys: 'Mod+Shift+F', allowInInput: true },
   { command: 'commit.commitStaged', keys: 'Mod+Enter', allowInInput: true },
   // Control, not Mod: on macOS the window shortcut is ⌃` and ⌘` cycles windows.

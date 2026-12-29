@@ -2,11 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'rea
 import { useTranslation } from 'react-i18next'
 import type { FsReadFileResponse } from '@gitreedesk/shared'
 import { api } from '../api'
+import { useCommands } from '../contexts/commands'
 import { baseName, useEditor, type CompareTab } from '../contexts/editor'
 import { compareViewFor } from '../editor/compare'
 import { ensureLanguage, languageIdForPath } from '../editor/languages'
 import { DIFF_INLINE_BREAKPOINT, loadMonaco, type DiffEditor, type TextModel } from '../editor/monaco'
-import { EmptyPanel, ImagePairView, SideLabel, ToolbarChip, formatSize } from './DiffParts'
+import { EmptyPanel, ImagePairView, SideLabel, ToolbarAction, ToolbarChip, formatSize } from './DiffParts'
 
 const DEFAULT_FONT_FAMILY = "Menlo, Monaco, 'Courier New', monospace"
 
@@ -21,6 +22,7 @@ function errorText(error: unknown): string {
 
 export function CompareFilesView({ tab }: { tab: CompareTab }): JSX.Element {
   const { t } = useTranslation()
+  const { keybindings } = useCommands()
   const editorCtx = useEditor()
   const settings = editorCtx.settings
 
@@ -29,12 +31,15 @@ export function CompareFilesView({ tab }: { tab: CompareTab }): JSX.Element {
   const [allowLarge, setAllowLarge] = useState(false)
   const [sideBySide, setSideBySide] = useState(true)
   const [narrow, setNarrow] = useState(false)
+  const [diffCount, setDiffCount] = useState(0)
   const [ignoreWhitespace, setIgnoreWhitespace] = useState(true)
 
   const containerRef = useRef<HTMLDivElement | null>(null)
   const diffRef = useRef<DiffEditor | null>(null)
   const modelsRef = useRef<{ original: TextModel; modified: TextModel } | null>(null)
   const readyRef = useRef<Promise<void> | null>(null)
+  /** Diff navigation starts at the first difference, not after a cursor parked on line 1. */
+  const hasJumpedRef = useRef(false)
   const paths = useMemo((): readonly [string, string] => [tab.leftPath, tab.rightPath], [tab.leftPath, tab.rightPath])
 
   useEffect(() => {
@@ -74,6 +79,7 @@ export function CompareFilesView({ tab }: { tab: CompareTab }): JSX.Element {
   useEffect(() => {
     if (!textReady || containerRef.current === null) return
     let cancelled = false
+    let diffListener: { dispose: () => void } | null = null
     readyRef.current = (async () => {
       const monaco = await loadMonaco()
       if (cancelled || containerRef.current === null) return
@@ -97,11 +103,19 @@ export function CompareFilesView({ tab }: { tab: CompareTab }): JSX.Element {
         fixedOverflowWidgets: true
       })
       instance.setModel({ original, modified })
+      const syncDiffCount = (): void => {
+        hasJumpedRef.current = false
+        setDiffCount(instance.getLineChanges()?.length ?? 0)
+      }
+      diffListener = instance.onDidUpdateDiff(syncDiffCount)
+      syncDiffCount()
       modelsRef.current = { original, modified }
       diffRef.current = instance
     })()
     return () => {
       cancelled = true
+      diffListener?.dispose()
+      diffListener = null
       const instance = diffRef.current
       const models = modelsRef.current
       modelsRef.current = null
@@ -164,6 +178,29 @@ export function CompareFilesView({ tab }: { tab: CompareTab }): JSX.Element {
     [editorCtx]
   )
 
+  const canJumpDiff = textReady && diffCount > 0
+
+  const jumpToDiff = useCallback((direction: 'next' | 'previous'): void => {
+    const instance = diffRef.current
+    if (instance === null) return
+    if (direction === 'next' && !hasJumpedRef.current) {
+      hasJumpedRef.current = true
+      void instance.revealFirstDiff()
+      return
+    }
+    hasJumpedRef.current = true
+    instance.goToDiff(direction)
+  }, [])
+
+  // The active tab's diff commands route through this entry while a text diff with changes is shown.
+  useEffect(() => {
+    if (!canJumpDiff) return
+    editorCtx.diffActions.current.set(tab.id, { goToDiff: jumpToDiff })
+    return () => {
+      editorCtx.diffActions.current.delete(tab.id)
+    }
+  }, [canJumpDiff, editorCtx.diffActions, jumpToDiff, tab.id])
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex min-h-8 shrink-0 flex-wrap items-center gap-1 border-b border-line px-2 py-1">
@@ -175,6 +212,18 @@ export function CompareFilesView({ tab }: { tab: CompareTab }): JSX.Element {
           {baseName(tab.rightPath)}
         </span>
         <span className="min-w-0 flex-1" />
+        <ToolbarAction
+          label={t('diff.previousDiff')}
+          shortcut={keybindings.formatFor('diff.previous')}
+          disabled={!canJumpDiff}
+          onClick={() => jumpToDiff('previous')}
+        />
+        <ToolbarAction
+          label={t('diff.nextDiff')}
+          shortcut={keybindings.formatFor('diff.next')}
+          disabled={!canJumpDiff}
+          onClick={() => jumpToDiff('next')}
+        />
         <ToolbarChip
           active={showingSideBySide}
           disabled={narrow}

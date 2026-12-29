@@ -39,6 +39,36 @@ export function ToolbarChip({
   )
 }
 
+/** Toolbar action button that also shows its current keyboard shortcut. */
+export function ToolbarAction({
+  label,
+  shortcut,
+  onClick,
+  disabled = false
+}: {
+  label: string
+  shortcut: string | null
+  onClick: () => void
+  disabled?: boolean
+}): JSX.Element {
+  return (
+    <button
+      type="button"
+      title={shortcut === null ? label : `${label} (${shortcut})`}
+      disabled={disabled}
+      className="flex items-center gap-1 whitespace-nowrap rounded border border-line px-1.5 py-0.5 text-xs text-muted enabled:hover:bg-ink/5 enabled:hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
+      onClick={onClick}
+    >
+      <span>{label}</span>
+      {shortcut !== null && (
+        <kbd className="rounded border border-line bg-ink/5 px-1 font-mono text-[10px] leading-tight text-muted">
+          {shortcut}
+        </kbd>
+      )}
+    </button>
+  )
+}
+
 export function SideLabel({
   label,
   exists,

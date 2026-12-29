@@ -70,6 +70,11 @@ export interface FileTabActions {
   openInCode: () => void
 }
 
+/** Imperative surface a mounted diff view advertises for jumping between differences. */
+export interface DiffTabActions {
+  goToDiff: (direction: 'next' | 'previous') => void
+}
+
 export interface ScmDiffSpec {
   path: string
   origPath: string | undefined
@@ -165,6 +170,11 @@ interface EditorContextValue {
   openActiveInCode: () => void
   canSaveActive: () => boolean
   fileActions: MutableRefObject<Map<string, FileTabActions>>
+  /** Whether the active tab hosts a diff view that can jump between differences. */
+  canNavigateDiff: () => boolean
+  /** Jumps the active diff view to the next or previous difference. */
+  navigateDiff: (direction: 'next' | 'previous') => void
+  diffActions: MutableRefObject<Map<string, DiffTabActions>>
   quickOpen: boolean
   openQuickOpen: () => void
   closeQuickOpen: () => void
@@ -229,6 +239,7 @@ export function EditorProvider({ children }: { children: ReactNode }): JSX.Eleme
   const [closePrompt, setClosePrompt] = useState<readonly string[] | null>(null)
   const [quickOpen, setQuickOpen] = useState(false)
   const fileActions = useRef<Map<string, FileTabActions>>(new Map())
+  const diffActions = useRef<Map<string, DiffTabActions>>(new Map())
   const settings = useEditorSettings()
   /** Graph tab gitDirs, most recently used first; caps how many stay open. */
   const graphOrder = useRef<string[]>([])
@@ -249,6 +260,7 @@ export function EditorProvider({ children }: { children: ReactNode }): JSX.Eleme
     graphOrder.current = []
     navRef.current = { entries: [], index: -1 }
     fileActions.current.clear()
+    diffActions.current.clear()
     if (root === null) return
     let live = true
     const key = workspaceStateKey(root, 'editor.tabs')
@@ -699,6 +711,16 @@ export function EditorProvider({ children }: { children: ReactNode }): JSX.Eleme
     return activeId !== null && fileActions.current.has(activeId)
   }, [])
 
+  const canNavigateDiff = useCallback(() => {
+    const { activeId } = stateRef.current
+    return activeId !== null && diffActions.current.has(activeId)
+  }, [])
+
+  const navigateDiff = useCallback((direction: 'next' | 'previous'): void => {
+    const { activeId } = stateRef.current
+    if (activeId !== null) diffActions.current.get(activeId)?.goToDiff(direction)
+  }, [])
+
   const openQuickOpen = useCallback(() => setQuickOpen(true), [])
   const closeQuickOpen = useCallback(() => setQuickOpen(false), [])
 
@@ -738,6 +760,9 @@ export function EditorProvider({ children }: { children: ReactNode }): JSX.Eleme
       openActiveInCode,
       canSaveActive,
       fileActions,
+      canNavigateDiff,
+      navigateDiff,
+      diffActions,
       quickOpen,
       openQuickOpen,
       closeQuickOpen
@@ -773,6 +798,8 @@ export function EditorProvider({ children }: { children: ReactNode }): JSX.Eleme
       saveActiveFile,
       openActiveInCode,
       canSaveActive,
+      canNavigateDiff,
+      navigateDiff,
       quickOpen,
       openQuickOpen,
       closeQuickOpen

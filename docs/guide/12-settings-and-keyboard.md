@@ -70,6 +70,7 @@ Everything is reachable in the **command palette** (`Ctrl/Cmd+Shift+P`) — typi
 | Delete | Delete | Move the focused file or folder in Explorer to the trash |
 | Enter | Enter (macOS Explorer renames instead) | Open a file / toggle a tree row; in the graph: commit details (contextual, not remappable) |
 | Alt+← / Alt+→ | ⌥← / ⌥→ | Editor navigation history |
+| Alt+Shift+F5 / Alt+F5 | ⇧⌥F5 / ⌥F5 | Jump to the previous / next difference in a diff tab |
 | Esc | Esc | Close the topmost transient UI (never closes an editor tab) |
 
 ### Customizing

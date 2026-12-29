@@ -249,6 +249,8 @@ function AppRoot(): JSX.Element {
     editorNavigateBack: () => editor.navigateBack(),
     editorCanNavigateForward: () => editor.canNavigateForward(),
     editorNavigateForward: () => editor.navigateForward(),
+    diffCanNavigate: () => editor.canNavigateDiff(),
+    diffNavigate: (direction) => editor.navigateDiff(direction),
     commitCanRun: () => tree.commitActions.current?.canCommit() ?? false,
     commitStaged: () => tree.commitActions.current?.commit(),
     gitBranches: () => withRepo((record) => operations.openBranches(record), nonBare),
