@@ -97,7 +97,10 @@ export function CompareFilesView({ tab }: { tab: CompareTab }): JSX.Element {
     const modified = instance.getModifiedEditor()
     const line = Math.max(1, first.modifiedStartLineNumber)
     modified.setPosition({ lineNumber: line, column: 1 })
-    modified.revealLineInCenter(line)
+    // modified.revealLineInCenter(line)
+    // Sit in the upper fifth of the viewport rather than its middle, so a long hunk has room below.
+    const top = modified.getTopForLineNumber(line)
+    modified.setScrollTop(Math.max(0, top - modified.getLayoutInfo().height * 0.2))
   }, [])
 
   // The Monaco instance lives as long as the pair it shows: reloading only refills the two models.

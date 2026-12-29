@@ -222,7 +222,10 @@ export function FileDiffView({
     const modified = instance.getModifiedEditor()
     const line = Math.max(1, first.modifiedStartLineNumber)
     modified.setPosition({ lineNumber: line, column: 1 })
-    modified.revealLineInCenter(line)
+    // modified.revealLineInCenter(line)
+    // Sit in the upper fifth of the viewport rather than its middle, so a long hunk has room below.
+    const top = modified.getTopForLineNumber(line)
+    modified.setScrollTop(Math.max(0, top - modified.getLayoutInfo().height * 0.2))
   }, [])
 
   // The Monaco instance lives as long as the file it shows: a reload only swaps the model contents,
