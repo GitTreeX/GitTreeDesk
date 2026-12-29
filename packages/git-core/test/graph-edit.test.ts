@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { editCommits } from '../src/edit'
-import { parseNumstatZ, readCommitDetails, readUpstreamMarks } from '../src/graph'
+import { parseNumstatZ, readCommitDetails, readGraphStashes, readUpstreamMarks } from '../src/graph'
 import { countCommits, logCommits } from '../src/log'
 import { runGitOrThrow } from '../src/run'
 import { readStatus } from '../src/status'
@@ -482,6 +482,43 @@ describe('editCommits', () => {
       })
       expect(result.stopped).toBe(false)
       expect((await git(repo, ['log', '-1', '--format=%s'])).trim()).toBe('hooked')
+    },
+    30_000
+  )
+})
+
+describe('readGraphStashes', () => {
+  it(
+    'exposes each stash on its base commit without the index and untracked helper commits',
+    async () => {
+      const repo = await initRepo()
+      const base = await headSha(repo)
+      await write(repo, 'a.txt', 'stashed change\n')
+      await write(repo, 'new.txt', 'untracked change\n')
+      await git(repo, ['stash', 'push', '-q', '-u', '-m', 'work in progress'])
+
+      const stashes = await readGraphStashes({ repoPath: repo })
+      expect(stashes).toHaveLength(1)
+      expect(stashes[0]).toMatchObject({
+        index: 0,
+        selector: 'stash@{0}',
+        branch: 'main'
+      })
+      expect(stashes[0]?.commit.parents).toEqual([base])
+      expect(stashes[0]?.commit.subject).toContain('work in progress')
+      expect(stashes[0]?.commit.refs).toEqual([])
+      expect(stashes[0]?.commit.sha).toMatch(/^[0-9a-f]{40}$/)
+    },
+    30_000
+  )
+
+  it(
+    'returns no entries in a bare repository',
+    async () => {
+      const repo = await initRepo()
+      const bare = await tempDir()
+      await git(bare, ['clone', '-q', '--bare', repo, '.'])
+      await expect(readGraphStashes({ repoPath: bare })).resolves.toEqual([])
     },
     30_000
   )

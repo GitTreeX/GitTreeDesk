@@ -19,6 +19,7 @@ import {
   type GitRef,
   type GraphCurveValue,
   type GraphDensityValue,
+  type GraphStashEntry,
   type RepoRecord
 } from '@gitreedesk/shared'
 import { api } from '../api'
@@ -29,7 +30,7 @@ import { useSettings } from '../contexts/settings'
 import { useWorkspace } from '../contexts/workspace'
 import { notify } from '../notify'
 import { CHANGE_LETTER } from '../lib/change-letter'
-import { errorText, notifyServiceError, stashNotice } from '../lib/reporting'
+import { errorText, notifyServiceError, notifyUndoable, stashNotice } from '../lib/reporting'
 import { relativeTime } from '../lib/relative-time'
 import { normalizeGraphCurve, normalizeGraphDensity, rowHeightForGraph } from '../theme'
 import { useSettingValue } from '../use-setting-value'
@@ -39,10 +40,12 @@ import {
   GUTTER_MIN_WIDTH,
   gutterLayout,
   layoutCommits,
+  mergeStashCommits,
   prioritizedRefName,
   refsBySha,
   type GraphRow
 } from '../tree/graph-model'
+import { ConfirmDialog } from './ConfirmDialog'
 import { ContextMenu, type ContextMenuItem } from './ContextMenu'
 import { CompareFilesDialog } from './CompareFilesDialog'
 import { OperationBanner } from './OperationBanner'
@@ -125,6 +128,9 @@ function chipClass(ref: GitRef): string {
   return `${base} border-line bg-ink/5 text-muted`
 }
 
+const STASH_CHIP_CLASS =
+  'inline-block max-w-36 shrink-0 truncate rounded border border-success/40 bg-success/10 px-1 text-[10px] leading-4 text-success'
+
 interface CompareState {
   from: string
   to: string
@@ -155,7 +161,16 @@ function RepoGraphView({ tab }: { tab: GraphTab }): JSX.Element | null {
     [workspace.descriptor, gitDir]
   )
   const slice = graph.slices.get(gitDir)
-  const commits = slice?.commits ?? []
+  const baseCommits = useMemo(() => slice?.commits ?? [], [slice?.commits])
+  const stashEntries = useMemo(() => slice?.stashes ?? [], [slice?.stashes])
+  const commits = useMemo(
+    () => mergeStashCommits(baseCommits, stashEntries),
+    [baseCommits, stashEntries]
+  )
+  const stashBySha = useMemo(
+    () => new Map(stashEntries.map((entry) => [entry.commit.sha, entry])),
+    [stashEntries]
+  )
   const filters = slice?.filters ?? EMPTY_GRAPH_FILTERS
 
   const [rowDensity, setRowDensity] = useSettingValue<GraphDensityValue>(
@@ -366,6 +381,7 @@ function RepoGraphView({ tab }: { tab: GraphTab }): JSX.Element | null {
   const [detailAttempt, setDetailAttempt] = useState(0)
   const [compareBase, setCompareBase] = useState<string | null>(null)
   const [compare, setCompare] = useState<CompareState | null>(null)
+  const [stashDropAsk, setStashDropAsk] = useState<GraphStashEntry | null>(null)
   const [menu, setMenu] = useState<{ x: number; y: number; branch: string | null } | null>(null)
   const [shaMenu, setShaMenu] = useState<{ x: number; y: number; sha: string } | null>(null)
   const [fileMenu, setFileMenu] = useState<{ x: number; y: number; file: CommitFileStat } | null>(null)
@@ -374,7 +390,6 @@ function RepoGraphView({ tab }: { tab: GraphTab }): JSX.Element | null {
   const laneCount = Math.max(layout.laneCount, 1)
   const gutter = gutterLayout(laneCount, paneWidth, dragGutter ?? storedGutter)
   gutterWidthRef.current = gutter.width
-  const bySha = useMemo(() => new Map(commits.map((commit) => [commit.sha, commit])), [commits])
   const refs = useMemo(() => refsBySha(slice?.refs ?? []), [slice?.refs])
 
   const status = workspace.statuses.get(gitDir)?.status ?? null
@@ -553,6 +568,69 @@ function RepoGraphView({ tab }: { tab: GraphTab }): JSX.Element | null {
     [details, editor, record]
   )
 
+  const applyStash = useCallback(
+    (entry: GraphStashEntry): void => {
+      void (async () => {
+        try {
+          const result = await api.invoke('git:stashApply', {
+            gitDir,
+            stash: entry.selector
+          })
+          if (result.stopped) {
+            notify({ message: t('stash.applyStopped'), tone: 'error' })
+          } else {
+            notifyUndoable(t, gitDir, t('stash.applied'), result.undo)
+          }
+          graph.reload(gitDir)
+        } catch (failure) {
+          notifyServiceError(failure, t)
+        }
+      })()
+    },
+    [gitDir, graph, t]
+  )
+
+  const popStash = useCallback(
+    (entry: GraphStashEntry): void => {
+      void (async () => {
+        try {
+          const result = await api.invoke('git:stashPop', {
+            gitDir,
+            stash: entry.selector
+          })
+          if (result.stopped) {
+            notify({ message: t('stash.popStopped'), tone: 'error' })
+          } else {
+            notifyUndoable(t, gitDir, t('stash.popped'), result.undo)
+          }
+          graph.reload(gitDir)
+        } catch (failure) {
+          notifyServiceError(failure, t)
+        }
+      })()
+    },
+    [gitDir, graph, t]
+  )
+
+  const dropStash = useCallback(
+    (entry: GraphStashEntry): void => {
+      setStashDropAsk(null)
+      void (async () => {
+        try {
+          const result = await api.invoke('git:stashDrop', {
+            gitDir,
+            stash: entry.selector
+          })
+          notifyUndoable(t, gitDir, t('stash.dropped'), result.undo)
+          graph.reload(gitDir)
+        } catch (failure) {
+          notifyServiceError(failure, t)
+        }
+      })()
+    },
+    [gitDir, graph, t]
+  )
+
   const moveCursor = useCallback(
     (delta: number): void => {
       if (commits.length === 0) return
@@ -593,31 +671,45 @@ function RepoGraphView({ tab }: { tab: GraphTab }): JSX.Element | null {
     [cursor, detailSha, fileMenu, menu, moveCursor, shaMenu]
   )
 
-  const clickRow = useCallback((event: ReactMouseEvent, sha: string): void => {
-    // Finishing a drag over row text keeps the selection instead of opening details.
-    if (hasTextSelection()) return
-    rootRef.current?.focus()
-    if (event.ctrlKey || event.metaKey) {
+  const clickRow = useCallback(
+    (event: ReactMouseEvent, sha: string, isStash: boolean): void => {
+      // Finishing a drag over row text keeps the selection instead of opening details.
+      if (hasTextSelection()) return
+      rootRef.current?.focus()
+      if (!isStash && (event.ctrlKey || event.metaKey)) {
+        setCursor(sha)
+        setSelection((current) => {
+          const next = new Set(current)
+          // A multi-selection only groups real commits; a stash selected earlier drops out.
+          for (const selected of next) {
+            if (stashBySha.has(selected)) next.delete(selected)
+          }
+          if (next.has(sha)) next.delete(sha)
+          else next.add(sha)
+          return next
+        })
+        return
+      }
       setCursor(sha)
-      setSelection((current) => {
-        const next = new Set(current)
-        if (next.has(sha)) next.delete(sha)
-        else next.add(sha)
-        return next
-      })
-      return
-    }
-    setCursor(sha)
-    setSelection(new Set([sha]))
-    setDetailSha(sha)
-  }, [])
+      setSelection(new Set([sha]))
+      setDetailSha(sha)
+    },
+    [stashBySha]
+  )
 
   const openRowMenu = useCallback(
-    (event: ReactMouseEvent, sha: string, branch: string | null = null): void => {
+    (
+      event: ReactMouseEvent,
+      sha: string,
+      branch: string | null = null,
+      isStash = false
+    ): void => {
       event.preventDefault()
       rootRef.current?.focus()
       setCursor(sha)
-      setSelection((current) => (current.has(sha) ? current : new Set([sha])))
+      setSelection((current) =>
+        isStash || !current.has(sha) ? new Set([sha]) : current
+      )
       setMenu({ x: event.clientX, y: event.clientY, branch })
     },
     []
@@ -648,13 +740,19 @@ function RepoGraphView({ tab }: { tab: GraphTab }): JSX.Element | null {
 
   const selectedTargets = useMemo<CommitTarget[]>(() => {
     const ordered: CommitTarget[] = []
-    for (const commit of commits) {
+    for (const commit of baseCommits) {
       if (selection.has(commit.sha)) {
         ordered.push({ sha: commit.sha, subject: commit.subject, parents: commit.parents })
       }
     }
     return ordered
-  }, [commits, selection])
+  }, [baseCommits, selection])
+
+  const selectedStash = useMemo<GraphStashEntry | null>(() => {
+    if (selection.size !== 1) return null
+    const [sha] = selection
+    return sha === undefined ? null : (stashBySha.get(sha) ?? null)
+  }, [selection, stashBySha])
 
   const isPushed = useCallback(
     (sha: string): boolean => slice !== undefined && slice.upstream !== null && !slice.outgoing.includes(sha),
@@ -664,6 +762,30 @@ function RepoGraphView({ tab }: { tab: GraphTab }): JSX.Element | null {
   const menuItems = useMemo<ContextMenuItem[]>(() => {
     if (menu === null || record === null) return []
     const items: ContextMenuItem[] = []
+    if (selectedStash !== null && selectedTargets.length === 0) {
+      items.push({
+        label: t('graph.menu.applyStash'),
+        onSelect: () => applyStash(selectedStash)
+      })
+      items.push({
+        label: t('graph.menu.popStash'),
+        onSelect: () => popStash(selectedStash)
+      })
+      items.push({
+        label: t('graph.menu.dropStash'),
+        onSelect: () => setStashDropAsk(selectedStash)
+      })
+      items.push({
+        divider: true,
+        label: t('graph.menu.copySha'),
+        onSelect: () => copyText(selectedStash.commit.sha)
+      })
+      items.push({
+        label: t('graph.menu.copyStash'),
+        onSelect: () => copyText(selectedStash.selector)
+      })
+      return items
+    }
     const single = selectedTargets.length === 1 ? selectedTargets[0] : undefined
     if (single !== undefined) {
       const refName = prioritizedRefName(refs.get(single.sha) ?? [])
@@ -803,6 +925,7 @@ function RepoGraphView({ tab }: { tab: GraphTab }): JSX.Element | null {
     }
     return items
   }, [
+    applyStash,
     checkoutBranch,
     checkoutCommit,
     compareBase,
@@ -812,9 +935,11 @@ function RepoGraphView({ tab }: { tab: GraphTab }): JSX.Element | null {
     isPushed,
     menu,
     operations,
+    popStash,
     record,
     refs,
     runCompare,
+    selectedStash,
     selectedTargets,
     status,
     t
@@ -864,6 +989,7 @@ function RepoGraphView({ tab }: { tab: GraphTab }): JSX.Element | null {
   }, [copyText, fileMenu, record, t])
 
   if (slice === undefined) return null
+  const detailStash = detailSha === null ? undefined : stashBySha.get(detailSha)
 
   const shownFilters =
     !filtersEqual(draft, EMPTY_GRAPH_FILTERS) || !filtersEqual(filters, EMPTY_GRAPH_FILTERS)
@@ -1189,6 +1315,8 @@ function RepoGraphView({ tab }: { tab: GraphTab }): JSX.Element | null {
                 const commit = commits[item.index]
                 const row = layout.rows[item.index]
                 if (commit === undefined || row === undefined) return null
+                const stash = stashBySha.get(commit.sha)
+                const isStash = stash !== undefined
                 const isTip = commit.sha === slice.headSha
                 const isSelected = selection.has(commit.sha)
                 const refsForCommit = refs.get(commit.sha) ?? []
@@ -1203,8 +1331,8 @@ function RepoGraphView({ tab }: { tab: GraphTab }): JSX.Element | null {
                       minHeight: rowHeight,
                       transform: `translateY(${String(item.start)}px)`
                     }}
-                    onClick={(event) => clickRow(event, commit.sha)}
-                    onContextMenu={(event) => openRowMenu(event, commit.sha)}
+                    onClick={(event) => clickRow(event, commit.sha, isStash)}
+                    onContextMenu={(event) => openRowMenu(event, commit.sha, null, isStash)}
                     className={`absolute inset-x-0 flex cursor-default items-center gap-1.5 border-l-2 pr-3 text-xs ${
                       compareBase === commit.sha ? 'border-accent' : 'border-transparent'
                     } ${
@@ -1246,6 +1374,14 @@ function RepoGraphView({ tab }: { tab: GraphTab }): JSX.Element | null {
                           title={t('graph.chips.detached')}
                         >
                           HEAD
+                        </span>
+                      )}
+                      {stash !== undefined && (
+                        <span
+                          className={STASH_CHIP_CLASS}
+                          title={t('graph.chips.stash', { selector: stash.selector })}
+                        >
+                          ⚑ {stash.selector}
                         </span>
                       )}
                       {refsForCommit.map((ref) => (
@@ -1349,6 +1485,14 @@ function RepoGraphView({ tab }: { tab: GraphTab }): JSX.Element | null {
                 >
                   {details.sha.slice(0, 7)}
                 </p>
+                {detailStash !== undefined && (
+                  <span
+                    className={`${STASH_CHIP_CLASS} mt-1`}
+                    title={t('graph.chips.stash', { selector: detailStash.selector })}
+                  >
+                    ⚑ {detailStash.selector}
+                  </span>
+                )}
                 <p className="mt-1 text-sm break-words whitespace-pre-wrap text-ink">
                   {details.message}
                 </p>
@@ -1436,6 +1580,17 @@ function RepoGraphView({ tab }: { tab: GraphTab }): JSX.Element | null {
             openCompareFile(compare.from, compare.to, file)
             setCompare(null)
           }}
+        />
+      )}
+
+      {stashDropAsk !== null && (
+        <ConfirmDialog
+          title={t('stash.dropTitle')}
+          body={t('stash.dropBody', { message: stashDropAsk.commit.subject })}
+          confirmLabel={t('stash.dropAction')}
+          danger
+          onConfirm={() => dropStash(stashDropAsk)}
+          onClose={() => setStashDropAsk(null)}
         />
       )}
     </div>

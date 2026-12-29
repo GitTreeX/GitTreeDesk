@@ -978,7 +978,8 @@ export const zhHansResource: TranslationResource = {
     },
     chips: {
       head: 'HEAD → {{branch}}',
-      detached: '游离 HEAD'
+      detached: '游离 HEAD',
+      stash: '贮藏 {{selector}}'
     },
     details: {
       title: '提交详情',
@@ -1026,6 +1027,10 @@ export const zhHansResource: TranslationResource = {
       editMany: '编辑 {{count}} 个提交…',
       copySha: '复制 SHA',
       copyRef: '复制引用名',
+      copyStash: '复制贮藏引用',
+      applyStash: '应用贮藏',
+      popStash: '弹出贮藏',
+      dropStash: '删除贮藏…',
       selectCompare: '选择用于对比',
       compareWith: '与“{{sha}}”对比'
     },

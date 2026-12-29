@@ -8,6 +8,7 @@ import type {
   FileChange,
   FileHistoryEntry,
   GitRef,
+  GraphStashEntry,
   HeadCommit,
   RemoteInfo,
   RemoteTag,
@@ -788,6 +789,8 @@ export interface GitGraphResponse {
   incoming: string[]
   /** Local branches, remote-tracking branches and tags for the lane labels. */
   refs: GitRef[]
+  /** Stash entries shown in the unfiltered graph; empty on filtered or later pages. */
+  stashes: GraphStashEntry[]
   /** Size of the full matching history when `countTotal` was set; `null` otherwise. */
   total: number | null
 }

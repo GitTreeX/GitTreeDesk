@@ -50,6 +50,7 @@ import type {
   GitOutgoingRequest,
   GitOutgoingResponse,
   GitGraphResponse,
+  GraphStashEntry,
   GitHeadCommitRequest,
   GitHeadCommitResponse,
   GitIgnoreRequest,
@@ -228,6 +229,7 @@ import {
   readCommitDetails,
   readDiff,
   readFileSnapshot,
+  readGraphStashes,
   readHeadCommit,
   readHeadRef,
   readHeadSha,
@@ -1171,6 +1173,16 @@ async restoreLast(): Promise<WorkspaceRestoreResponse> {
     }
     const start = request.revs === undefined ? ({ all: true } as const) : { revs: request.revs }
     const firstPage = request.skip === undefined || request.skip === 0
+    const text = (value: string | undefined): string => (value ?? '').trim()
+    const filtered =
+      text(request.author).length > 0 ||
+      text(request.since).length > 0 ||
+      text(request.until).length > 0 ||
+      text(request.grep).length > 0 ||
+      text(request.path).length > 0
+    // Stashes belong to the default all-refs view only; ref or text filters
+    // narrow the walk to matching commits and omit the stash lanes.
+    const includeStashes = firstPage && start.all === true && !filtered
     try {
       // A bare commit id in the search box looks up matching commits instead of
       // grepping messages; other text, and ids that match nothing, still grep.
@@ -1181,7 +1193,7 @@ async restoreLast(): Promise<WorkspaceRestoreResponse> {
       const byId = idMatches.length > 0
       const skip = request.skip ?? 0
       const limit = request.limit ?? 50
-      const [page, marks, refs, total] = await Promise.all([
+      const [page, marks, refs, stashes, total] = await Promise.all([
         byId
           ? Promise.resolve({
               commits: idMatches.slice(skip, skip + limit),
@@ -1201,6 +1213,9 @@ async restoreLast(): Promise<WorkspaceRestoreResponse> {
           ? readUpstreamMarks({ repoPath: record.path })
           : Promise.resolve({ upstream: null, outgoing: [], incoming: [] }),
         listRefs({ repoPath: record.path }),
+        includeStashes
+          ? readGraphStashes({ repoPath: record.path })
+          : Promise.resolve<GraphStashEntry[]>([]),
         request.countTotal === true
           ? byId
             ? Promise.resolve(idMatches.length)
@@ -1214,7 +1229,8 @@ async restoreLast(): Promise<WorkspaceRestoreResponse> {
         outgoing: marks.outgoing,
         incoming: marks.incoming,
         refs,
-        total
+        stashes,
+        total: total === null ? null : includeStashes ? total + stashes.length : total
       }
     } catch (error) {
       throw toGitServiceError(error)

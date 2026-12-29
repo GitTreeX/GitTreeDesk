@@ -48,6 +48,24 @@ export function looksLikeCommitId(value: string): boolean {
   return COMMIT_ID_QUERY.test(value)
 }
 
+export interface ReadCommitsByShaOptions {
+  repoPath: string
+  shas: readonly string[]
+  signal?: AbortSignal
+}
+
+/** Reads the commit metadata of the given commit ids without walking their parents. */
+export async function readCommitsBySha(options: ReadCommitsByShaOptions): Promise<CommitInfo[]> {
+  const shas = options.shas.filter(looksLikeCommitId)
+  if (shas.length === 0) return []
+  const shown = await runGit(
+    ['log', '-z', '--no-walk=unsorted', `--format=${FORMAT}`, ...shas],
+    { cwd: options.repoPath, signal: options.signal }
+  )
+  if (shown.code !== 0) return []
+  return parseLog(shown.stdout)
+}
+
 export interface CommitIdSearchOptions {
   repoPath: string
   /** Full or abbreviated hex object id (at least four digits). */

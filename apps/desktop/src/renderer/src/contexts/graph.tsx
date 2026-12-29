@@ -15,6 +15,7 @@ import type {
   GitActivityResponse,
   GitGraphRequest,
   GitRef,
+  GraphStashEntry,
   RepoRecord
 } from '@gitreedesk/shared'
 import { GRAPH_WINDOW_DEFAULT, GRAPH_WINDOW_MAX } from '@gitreedesk/shared'
@@ -128,6 +129,8 @@ function sanitizeActivityFilters(stored: unknown): ActivityFilters | null {
 export interface GraphSlice {
   filters: GraphFilters
   commits: readonly CommitInfo[]
+  /** Stash entries shown in the unfiltered graph; empty under filters. */
+  stashes: readonly GraphStashEntry[]
   refs: readonly GitRef[]
   upstream: string | null
   outgoing: readonly string[]
@@ -142,6 +145,8 @@ export interface GraphSlice {
   capped: boolean
   /** HEAD sha the loaded window was read against; auto-refresh watches it. */
   headSha: string | null
+  /** Stash count the loaded window was read against; auto-refresh watches it too. */
+  stashCount: number | null
 }
 
 interface GraphContextValue {
@@ -174,6 +179,7 @@ const EMPTY_SLICES: ReadonlyMap<string, GraphSlice> = new Map()
 const INITIAL_SLICE: GraphSlice = {
   filters: EMPTY_GRAPH_FILTERS,
   commits: [],
+  stashes: [],
   refs: [],
   upstream: null,
   outgoing: [],
@@ -184,7 +190,8 @@ const INITIAL_SLICE: GraphSlice = {
   loadingMore: false,
   error: null,
   capped: false,
-  headSha: null
+  headSha: null,
+  stashCount: null
 }
 
 function filtersKey(gitDir: string): string {
@@ -330,6 +337,11 @@ export function GraphProvider({ children }: { children: ReactNode }): JSX.Elemen
     return snapshot === undefined ? null : snapshot.status.head.sha
   }, [])
 
+  const stashCountOf = useCallback((gitDir: string): number | null => {
+    const snapshot = statusesRef.current.get(gitDir)
+    return snapshot === undefined ? null : snapshot.status.stashCount
+  }, [])
+
   const bumpGeneration = useCallback((gitDir: string): number => {
     const next = (generations.current.get(gitDir) ?? 0) + 1
     generations.current.set(gitDir, next)
@@ -360,6 +372,7 @@ export function GraphProvider({ children }: { children: ReactNode }): JSX.Elemen
           ...slice,
           loading: false,
           commits: page.commits,
+          stashes: page.stashes ?? [],
           refs: page.refs,
           upstream: page.upstream,
           outgoing: page.outgoing,
@@ -367,14 +380,15 @@ export function GraphProvider({ children }: { children: ReactNode }): JSX.Elemen
           hasMore: page.hasMore,
           total: page.total,
           capped: false,
-          headSha: headOf(gitDir)
+          headSha: headOf(gitDir),
+          stashCount: stashCountOf(gitDir)
         }))
       } catch (error) {
         if (generations.current.get(gitDir) !== generation) return
         patch(gitDir, (slice) => ({ ...slice, loading: false, error: errorText(error) }))
       }
     },
-    [bumpGeneration, headOf, patch]
+    [bumpGeneration, headOf, patch, stashCountOf]
   )
 
   const loadTotal = useCallback(
@@ -513,14 +527,17 @@ export function GraphProvider({ children }: { children: ReactNode }): JSX.Elemen
     }
   }, [editor.tabs, ensure, root])
 
-  // A moved HEAD (commit, checkout, rewrite) refreshes a loaded slice.
+  // A moved HEAD (commit, checkout, rewrite) or a changed stash list refreshes a loaded slice.
   useEffect(() => {
     if (root === null) return
     for (const [gitDir, slice] of slices) {
       if (slice.loading || slice.loadingMore || slice.error !== null) continue
-      if (headOf(gitDir) !== slice.headSha) void loadFirstPage(gitDir, slice.filters)
+      const moved = headOf(gitDir) !== slice.headSha
+      const stashesChanged =
+        slice.stashCount !== null && stashCountOf(gitDir) !== slice.stashCount
+      if (moved || stashesChanged) void loadFirstPage(gitDir, slice.filters)
     }
-  }, [root, slices, workspace.statuses, headOf, loadFirstPage])
+  }, [root, slices, workspace.statuses, headOf, stashCountOf, loadFirstPage])
 
   const loadActivity = useCallback((gitDirs: readonly string[]): void => {
     const scope = [...gitDirs]

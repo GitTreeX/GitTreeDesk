@@ -1,4 +1,4 @@
-import type { CommitInfo, GitRef, RefKind } from '@gitreedesk/shared'
+import type { CommitInfo, GitRef, GraphStashEntry, RefKind } from '@gitreedesk/shared'
 
 /**
  * One lane segment crossing a commit row. A segment runs from the lane band
@@ -103,6 +103,52 @@ export function layoutCommits(commits: readonly CommitInfo[]): GraphLayout {
   }
 
   return { rows, laneCount }
+}
+
+/**
+ * Merges stash rows into a newest-first commit list. A stash lands at its
+ * committer date, but never below the base commit it was taken on, so its lane
+ * always joins that commit further down the list.
+ */
+export function mergeStashCommits(
+  commits: readonly CommitInfo[],
+  stashes: readonly GraphStashEntry[]
+): CommitInfo[] {
+  if (stashes.length === 0) return commits as CommitInfo[]
+  const existing = new Set(commits.map((commit) => commit.sha))
+  const pending = stashes
+    .filter((stash) => !existing.has(stash.commit.sha))
+    .sort((a, b) => {
+      const aTime = Date.parse(a.commit.committer.date)
+      const bTime = Date.parse(b.commit.committer.date)
+      if (Number.isFinite(aTime) && Number.isFinite(bTime) && aTime !== bTime) return bTime - aTime
+      return a.index - b.index
+    })
+  if (pending.length === 0) return commits as CommitInfo[]
+
+  const merged = [...commits]
+  for (const stash of pending) {
+    const time = Date.parse(stash.commit.committer.date)
+    let insertAt = merged.length
+    if (Number.isFinite(time)) {
+      for (let i = 0; i < merged.length; i += 1) {
+        const other = merged[i]
+        if (other === undefined) continue
+        const otherTime = Date.parse(other.committer.date)
+        if (Number.isFinite(otherTime) && otherTime < time) {
+          insertAt = i
+          break
+        }
+      }
+    }
+    const base = stash.commit.parents[0]
+    if (base !== undefined) {
+      const baseIndex = merged.findIndex((commit) => commit.sha === base)
+      if (baseIndex >= 0 && insertAt > baseIndex) insertAt = baseIndex
+    }
+    merged.splice(insertAt, 0, stash.commit)
+  }
+  return merged
 }
 
 const REF_KIND_RANK: Record<RefKind, number> = { branch: 0, remote: 1, tag: 2 }

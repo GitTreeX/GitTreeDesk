@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { CommitInfo, GitRef, RefKind } from '@gitreedesk/shared'
+import type { CommitInfo, GitRef, GraphStashEntry, RefKind } from '@gitreedesk/shared'
 import {
   GUTTER_MIN_WIDTH,
   LANE_MAX_SPACING,
@@ -7,6 +7,7 @@ import {
   compareRefs,
   gutterLayout,
   layoutCommits,
+  mergeStashCommits,
   prioritizedRefName,
   refsBySha
 } from '../src/renderer/src/tree/graph-model'
@@ -154,6 +155,65 @@ describe('layoutCommits', () => {
     const full = layoutCommits([...pageOne, commit('older', ['root']), commit('root')])
     expect(full.rows.map((row) => row.lane)).toEqual([0, 0, 0])
     expect(full.laneCount).toBe(1)
+  })
+})
+
+describe('mergeStashCommits', () => {
+  function commitAt(sha: string, parents: string[], date: string): CommitInfo {
+    const person = { name: 'Test', email: 'test@gitreedesk.invalid', date }
+    return { sha, parents, author: person, committer: person, subject: sha, body: '', refs: [] }
+  }
+
+  function stash(index: number, commit: CommitInfo): GraphStashEntry {
+    return { index, selector: `stash@{${String(index)}}`, branch: 'main', commit }
+  }
+
+  it('places a stash at its committer date above the base commit it hangs off', () => {
+    const head = commitAt('head', ['base'], '2026-01-03T00:00:00Z')
+    const base = commitAt('base', ['root'], '2026-01-01T00:00:00Z')
+    const root = commitAt('root', [], '2025-12-31T00:00:00Z')
+    const work = stash(0, commitAt('stash', ['base'], '2026-01-02T00:00:00Z'))
+
+    expect(mergeStashCommits([head, base, root], [work]).map((entry) => entry.sha)).toEqual([
+      'head',
+      'stash',
+      'base',
+      'root'
+    ])
+  })
+
+  it('never orders a stash below the base commit even when its date is older', () => {
+    const head = commitAt('head', ['base'], '2026-01-03T00:00:00Z')
+    const base = commitAt('base', ['root'], '2026-01-02T00:00:00Z')
+    const root = commitAt('root', [], '2026-01-01T00:00:00Z')
+    const work = stash(0, commitAt('stash', ['base'], '2025-12-01T00:00:00Z'))
+
+    expect(mergeStashCommits([head, base, root], [work]).map((entry) => entry.sha)).toEqual([
+      'head',
+      'stash',
+      'base',
+      'root'
+    ])
+  })
+
+  it('keeps multiple stashes newest first and preserves the commit order', () => {
+    const head = commitAt('head', ['base'], '2026-01-03T00:00:00Z')
+    const base = commitAt('base', [], '2026-01-01T00:00:00Z')
+    const first = stash(0, commitAt('stash-0', ['base'], '2026-01-02T00:00:00Z'))
+    const second = stash(1, commitAt('stash-1', ['base'], '2026-01-02T00:00:00Z'))
+
+    expect(mergeStashCommits([head, base], [first, second]).map((entry) => entry.sha)).toEqual([
+      'head',
+      'stash-0',
+      'stash-1',
+      'base'
+    ])
+  })
+
+  it('does not duplicate a stash already present in the commit list', () => {
+    const base = commitAt('base', [], '2026-01-01T00:00:00Z')
+    const work = stash(0, base)
+    expect(mergeStashCommits([base], [work]).map((entry) => entry.sha)).toEqual(['base'])
   })
 })
 

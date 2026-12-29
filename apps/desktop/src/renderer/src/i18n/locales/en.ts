@@ -995,7 +995,8 @@ const en = {
     },
     chips: {
       head: 'HEAD → {{branch}}',
-      detached: 'Detached HEAD'
+      detached: 'Detached HEAD',
+      stash: 'Stash {{selector}}'
     },
     details: {
       title: 'Commit details',
@@ -1043,6 +1044,10 @@ const en = {
       editMany: 'Edit {{count}} Commits…',
       copySha: 'Copy SHA',
       copyRef: 'Copy Ref Name',
+      copyStash: 'Copy Stash Ref',
+      applyStash: 'Apply Stash',
+      popStash: 'Pop Stash',
+      dropStash: 'Drop Stash…',
       selectCompare: 'Select for Compare',
       compareWith: 'Compare with “{{sha}}”'
     },

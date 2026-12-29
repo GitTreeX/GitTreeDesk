@@ -194,6 +194,20 @@ export interface StashEntry {
   files: number
 }
 
+export interface GraphStashEntry {
+  /** Position in the stash stack; `0` is the most recent. */
+  index: number
+  /** Stash selector, e.g. `stash@{0}`. */
+  selector: string
+  /** Branch the stash was taken on; `null` when the subject cannot be parsed. */
+  branch: string | null
+  /**
+   * Stash commit metadata for the graph row. `parents` is trimmed to the base
+   * commit the stash was taken on, so the stash hangs off that commit as one lane.
+   */
+  commit: CommitInfo
+}
+
 export interface BackupRef {
   /** Full ref name under `refs/gitreedesk/backup/`. */
   ref: string

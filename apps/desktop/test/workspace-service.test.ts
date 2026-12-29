@@ -1699,6 +1699,27 @@ describe('submodule operations', () => {
 
     const unknownId = await instance.gitGraph({ gitDir, grep: 'ffffffff' })
     expect(unknownId.commits).toEqual([])
+    expect(unknownId.stashes).toEqual([])
+
+    await writeFile(join(repo, 'app.txt'), 'stashed change\n')
+    await writeFile(join(repo, 'new.txt'), 'untracked change\n')
+    await git(repo, ['stash', 'push', '-q', '-u', '-m', 'wip for graph'])
+    const withStash = await instance.gitGraph({ gitDir, countTotal: true })
+    expect(withStash.commits.map((commit) => commit.subject)).toEqual(['third', 'second', 'init'])
+    expect(withStash.stashes).toHaveLength(1)
+    expect(withStash.stashes[0]).toMatchObject({
+      index: 0,
+      selector: 'stash@{0}',
+      branch: 'main'
+    })
+    expect(withStash.stashes[0]?.commit.parents).toEqual([thirdSha])
+    expect(withStash.stashes[0]?.commit.subject).toContain('wip for graph')
+    expect(withStash.total).toBe(4)
+
+    const withHead = await instance.gitGraph({ gitDir, revs: ['HEAD'] })
+    expect(withHead.stashes).toEqual([])
+    const withGrep = await instance.gitGraph({ gitDir, grep: 'sec' })
+    expect(withGrep.stashes).toEqual([])
   })
 
   it('folds several checkouts into one activity timeline', async () => {

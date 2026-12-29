@@ -37,6 +37,8 @@ export function parseStashList(stdout: string): StashEntry[] {
 
 export interface ListStashesOptions {
   repoPath: string
+  /** Skip the per-entry `stash show` file count when callers only need the entry metadata. */
+  includeFiles?: boolean
   signal?: AbortSignal
 }
 
@@ -47,6 +49,7 @@ export async function listStashes(options: ListStashesOptions): Promise<StashEnt
     signal: options.signal
   })
   const stashes = parseStashList(result.stdout)
+  if (options.includeFiles === false) return stashes
   await Promise.all(
     stashes.map(async (entry) => {
       const files = await runGit(

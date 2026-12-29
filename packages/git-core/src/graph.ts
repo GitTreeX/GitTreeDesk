@@ -1,7 +1,9 @@
-import type { CommitDetails, CommitFileStat } from '@gitreedesk/shared'
+import type { CommitDetails, CommitFileStat, GraphStashEntry } from '@gitreedesk/shared'
 import { isCommitPushed } from './commit'
 import { parseNameStatusZ } from './diff'
+import { readCommitsBySha } from './log'
 import { runGit, runGitOrThrow } from './run'
+import { listStashes } from './stashes'
 
 const MARKS_LIMIT = 5000
 
@@ -17,6 +19,49 @@ export interface UpstreamMarks {
 export interface ReadUpstreamMarksOptions {
   repoPath: string
   signal?: AbortSignal
+}
+
+export interface ReadGraphStashesOptions {
+  repoPath: string
+  signal?: AbortSignal
+}
+
+/**
+ * Stash entries prepared for the commit graph. Bare repositories and repositories
+ * without a stash list yield no entries; a stash commit keeps only its first
+ * parent (the base commit) so the index and untracked helper commits never show.
+ */
+export async function readGraphStashes(options: ReadGraphStashesOptions): Promise<GraphStashEntry[]> {
+  let entries
+  try {
+    entries = await listStashes({
+      repoPath: options.repoPath,
+      includeFiles: false,
+      signal: options.signal
+    })
+  } catch {
+    return []
+  }
+  if (entries.length === 0) return []
+  const commits = await readCommitsBySha({
+    repoPath: options.repoPath,
+    shas: entries.map((entry) => entry.sha),
+    signal: options.signal
+  })
+  const bySha = new Map(commits.map((commit) => [commit.sha, commit]))
+  const stashes: GraphStashEntry[] = []
+  for (const entry of entries) {
+    const commit = bySha.get(entry.sha)
+    if (commit === undefined) continue
+    const base = commit.parents[0]
+    stashes.push({
+      index: entry.index,
+      selector: entry.selector,
+      branch: entry.branch,
+      commit: { ...commit, parents: base === undefined ? [] : [base], refs: [] }
+    })
+  }
+  return stashes
 }
 
 /** Incoming/outgoing sets of the current branch relative to its upstream. */

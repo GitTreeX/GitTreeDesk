@@ -6,7 +6,7 @@
 
 - One graph **tab per repository** (titled `<repository> (Graph)`): open it from the **Graph button in the activity bar** (it acts on the active repository), the graph toolbar's repository picker, the **Source Control section header button** of that repository, the command palette ("Open commit graph"), the repo row's context menu, or any folder/file row in the Explorer whose path belongs to a repository. Up to ~5 graph tabs stay alive (LRU); reopening is instant.
 - The toolbar's **repository picker** switches to another repository's graph with one click (type to filter, Enter picks the first match) and makes that repository the active one, so the status bar and Source Control follow along. Drag its right edge to widen the list and reveal longer repository paths; the width is remembered across sessions. Next to it a **…** button opens the repository action menu (the same list as the Repos view row menu, without the graph entry) so everyday actions stay reachable from the graph.
-- The graph covers all refs by default: local branches, remote branches, tags, and HEAD.
+- The graph covers all refs by default: local branches, remote branches, tags, HEAD, and stash entries.
 - The **scope switch** at the left of the toolbar turns the same pane into the workspace-wide activity timeline (see *Workspace timeline* below).
 
 ## What you see
@@ -14,6 +14,7 @@
 - Commit rows with lanes, colored per line of development; ref chips (`HEAD`, branch names, `origin/…`, tags) on the commits they point to.
 - Subject, author, relative date per row; at `comfortable` row height a second, smaller line shows the commit body collapsed onto one line, so commits that carry an explanation stay readable in the list.
 - **Incoming / outgoing markers** relative to the current branch's upstream — which commits are not yet pushed, which are not yet pulled.
+- **Stash entries** appear as `stash@{n}` rows attached to the commit they were taken on. Clicking one opens its details and diff; right-click offers **Apply Stash**, **Pop Stash**, **Drop Stash…**, **Copy SHA** and **Copy Stash Ref**. Stash rows are shown in the unfiltered all-refs view; ref, author, path, date and message filters hide them.
 - The current branch's tip is highlighted; clicking any row opens the **details panel** (right side): full message, author and committer with timestamps, and the changed files with per-file stats. Clicking a file opens that commit's diff for the file in the editor area.
 
 ## Loading behavior & scale
@@ -28,7 +29,7 @@
 
 ## Filters
 
-Toolbar filters (combinable): refs multi-select (branches/remotes/tags), author, path, date range, message text search, and **"only reachable from current branch"** (hides unrelated history). Filter state is per tab and remembered.
+Toolbar filters (combinable): refs multi-select (branches/remotes/tags), author, path, date range, message text search, and **"only reachable from current branch"** (hides unrelated history). Filter state is per tab and remembered. Any active filter narrows the graph to matching commits and hides the stash rows.
 
 ## Workspace timeline (all checked repositories)
 
