@@ -500,13 +500,13 @@ export function CommitBox({
             aria-label={t('commit.menu')}
             aria-haspopup="menu"
             disabled={!canRun}
-            className="rounded-r border-l border-white/25 bg-accent px-1 py-1 text-white hover:opacity-90 disabled:opacity-50"
+            className="flex items-center justify-center self-stretch rounded-r border-l border-white/25 bg-accent px-1 text-white hover:opacity-90 disabled:opacity-50"
             onClick={(event) => {
               const rect = event.currentTarget.getBoundingClientRect()
               setMenu({ x: rect.right, y: rect.bottom + 4 })
             }}
           >
-            <ChevronRightIcon className="size-3.5 rotate-90" />
+            <ChevronRightIcon className="size-4 rotate-90" />
           </button>
         </div>
       </div>
