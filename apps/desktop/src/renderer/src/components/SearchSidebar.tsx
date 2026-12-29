@@ -1,4 +1,4 @@
-import { useEffect, useRef, type JSX, type KeyboardEvent, type ReactNode } from 'react'
+import { memo, useCallback, useEffect, useRef, type JSX, type KeyboardEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { WorkspaceSearchFileResult, WorkspaceSearchMatch } from '@gitreedesk/shared'
 import { useEditor } from '../contexts/editor'
@@ -84,10 +84,20 @@ export function SearchSidebar(): JSX.Element {
     input.select()
   }, [search.focusTicket])
 
-  const openMatch = (file: string, line: number | undefined): void => {
-    if (root === '') return
-    editor.openFile(`${root}/${file}`, line === undefined ? undefined : { line })
-  }
+  const openMatch = useCallback(
+    (file: string, line: number | undefined): void => {
+      if (root === '') return
+      editor.openFile(`${root}/${file}`, line === undefined ? undefined : { line })
+    },
+    [editor, root]
+  )
+  const toggleFile = search.toggleFileCollapsed
+  const onTogglePath = useCallback(
+    (path: string): void => {
+      toggleFile(path)
+    },
+    [toggleFile]
+  )
 
   const onQueryKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
     if (event.key !== 'Escape' || search.query === '') return
@@ -217,12 +227,20 @@ export function SearchSidebar(): JSX.Element {
               <p className="px-3 py-4 text-xs text-muted">{t('search.noResults')}</p>
             )}
             {search.status === 'searching' && results === null && (
-              <p className="px-3 py-4 text-xs text-muted">{t('search.searching')}</p>
+              <p className="px-3 py-4 text-xs text-muted">
+                {search.scannedFiles > 0
+                  ? t('search.searchingScanned', { scanned: search.scannedFiles })
+                  : t('search.searching')}
+              </p>
             )}
             {results !== null && (hasResults || search.status === 'searching') && (
               <p className="border-b border-line px-2.5 py-1.5 text-[11px] text-muted">
                 {search.status === 'searching'
-                  ? t('search.searching')
+                  ? t('search.searchingProgress', {
+                      scanned: search.scannedFiles,
+                      matches: results.totalMatches,
+                      files: results.files.length
+                    })
                   : t('search.summary', {
                       matches: results.totalMatches,
                       files: results.files.length
@@ -237,8 +255,8 @@ export function SearchSidebar(): JSX.Element {
                 key={file.path}
                 file={file}
                 collapsed={search.collapsedFiles.has(file.path)}
-                onToggle={() => search.toggleFileCollapsed(file.path)}
-                onOpen={(line) => openMatch(file.path, line)}
+                onTogglePath={onTogglePath}
+                onOpenPath={openMatch}
               />
             ))}
           </>
@@ -248,16 +266,16 @@ export function SearchSidebar(): JSX.Element {
   )
 }
 
-function FileGroup({
+const FileGroup = memo(function FileGroup({
   file,
   collapsed,
-  onToggle,
-  onOpen
+  onTogglePath,
+  onOpenPath
 }: {
   file: WorkspaceSearchFileResult
   collapsed: boolean
-  onToggle: () => void
-  onOpen: (line: number | undefined) => void
+  onTogglePath: (path: string) => void
+  onOpenPath: (file: string, line: number | undefined) => void
 }): JSX.Element {
   const { t } = useTranslation()
   const { name, dir } = splitPath(file.path)
@@ -269,7 +287,7 @@ function FileGroup({
           aria-expanded={!collapsed}
           aria-label={collapsed ? t('search.expandFile') : t('search.collapseFile')}
           className="shrink-0 rounded p-1 text-muted hover:text-ink"
-          onClick={onToggle}
+          onClick={() => onTogglePath(file.path)}
         >
           <ChevronRightIcon
             className={`size-3.5 transition-transform ${collapsed ? '' : 'rotate-90'}`}
@@ -279,7 +297,7 @@ function FileGroup({
           type="button"
           className="flex min-w-0 flex-1 items-center gap-1.5 py-1 text-left"
           title={file.path}
-          onClick={() => onOpen(file.matches[0]?.line)}
+          onClick={() => onOpenPath(file.path, file.matches[0]?.line)}
         >
           <span className="shrink-0 max-w-[60%] truncate text-xs font-medium text-ink">
             {name}
@@ -297,7 +315,7 @@ function FileGroup({
               <button
                 type="button"
                 title={`${file.path}:${match.line}`}
-                onClick={() => onOpen(match.line)}
+                onClick={() => onOpenPath(file.path, match.line)}
                 className="flex w-full items-start gap-2 py-0.5 pr-2 pl-7 text-left hover:bg-ink/5"
               >
                 <span className="w-8 shrink-0 text-right font-mono text-[10px] leading-4 tabular-nums text-muted">
@@ -313,4 +331,4 @@ function FileGroup({
       )}
     </section>
   )
-}
+})

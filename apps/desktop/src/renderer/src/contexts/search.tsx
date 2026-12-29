@@ -65,6 +65,8 @@ interface SearchContextValue extends SearchOptions {
   results: WorkspaceSearchResponse | null
   status: SearchStatus
   error: string | null
+  /** Candidate files examined by the running search (for live progress). */
+  scannedFiles: number
   /** Reruns the current search without changing the query. */
   refresh: () => void
   collapsedFiles: ReadonlySet<string>
@@ -92,10 +94,12 @@ export function SearchProvider({ children }: { children: ReactNode }): JSX.Eleme
   const [results, setResults] = useState<WorkspaceSearchResponse | null>(null)
   const [status, setStatus] = useState<SearchStatus>('idle')
   const [error, setError] = useState<string | null>(null)
+  const [scannedFiles, setScannedFiles] = useState(0)
   const [refreshNonce, setRefreshNonce] = useState(0)
   const [collapsedFiles, setCollapsedFiles] = useState<ReadonlySet<string>>(() => new Set())
   const [focusTicket, setFocusTicket] = useState(0)
   const requestId = useRef(0)
+  const activeSearchIdRef = useRef<string | null>(null)
   const optionsRef = useRef(options)
   optionsRef.current = options
   const rootRef = useRef(root)
@@ -105,13 +109,50 @@ export function SearchProvider({ children }: { children: ReactNode }): JSX.Eleme
   const resultsRef = useRef(results)
   resultsRef.current = results
 
+  // Incremental result batches arrive while the scan is still running.
+  useEffect(() => {
+    return api.on('workspace:searchProgress', (progress) => {
+      if (progress.searchId !== activeSearchIdRef.current) return
+      if (progress.root !== rootRef.current) return
+      setScannedFiles(progress.scannedFiles)
+      setResults((current) => {
+        const base = current?.files ?? []
+        const seen = new Set(base.map((file) => file.path))
+        const merged = [...base]
+        let added = false
+        for (const file of progress.files) {
+          if (seen.has(file.path)) continue
+          seen.add(file.path)
+          merged.push(file)
+          added = true
+        }
+        if (added) merged.sort((a, b) => a.path.localeCompare(b.path))
+        if (
+          current !== null &&
+          !added &&
+          current.totalMatches === progress.totalMatches &&
+          current.truncated === progress.truncated
+        ) {
+          return current
+        }
+        return {
+          files: added ? merged : base,
+          totalMatches: progress.totalMatches,
+          truncated: progress.truncated
+        }
+      })
+    })
+  }, [])
+
   // Restore search options per workspace; switching starts from a clean panel.
   useEffect(() => {
     requestId.current += 1
+    activeSearchIdRef.current = null
     setOptions(DEFAULT_SEARCH_OPTIONS)
     setResults(null)
     setStatus('idle')
     setError(null)
+    setScannedFiles(0)
     setCollapsedFiles(new Set())
     setHydratedRoot(null)
     if (root === '') return
@@ -159,29 +200,49 @@ export function SearchProvider({ children }: { children: ReactNode }): JSX.Eleme
   const setInclude = useCallback((value: string) => patchOptions({ include: value }), [patchOptions])
   const setExclude = useCallback((value: string) => patchOptions({ exclude: value }), [patchOptions])
 
-  // Debounced search: a newer query supersedes any in-flight response.
+  // Debounced streaming search: each change invalidates the previous run immediately
+  // (and cancels the main-process scan), then starts a fresh debounced search.
   useEffect(() => {
-    if (root === '' || hydratedRoot !== root) return
-    if (!searchOpen) {
-      requestId.current += 1
+    requestId.current += 1
+    activeSearchIdRef.current = null
+    setScannedFiles(0)
+    const cancelInFlight = (): void => {
+      // An empty query only bumps the service token, aborting any scan in progress.
+      void api.invoke('workspace:search', { query: '' }).catch(() => undefined)
+    }
+    if (root === '' || hydratedRoot !== root) {
+      setResults(null)
       setStatus('idle')
+      setError(null)
+      return
+    }
+    if (!searchOpen) {
+      setStatus('idle')
+      cancelInFlight()
       return
     }
     const query = options.query
     if (query.trim().length === 0) {
-      requestId.current += 1
       setResults(null)
       setStatus('idle')
       setError(null)
       setCollapsedFiles(new Set())
+      cancelInFlight()
       return
     }
-    const id = (requestId.current += 1)
+    const id = requestId.current
+    const searchId = `search-${id}-${Date.now()}`
+    activeSearchIdRef.current = searchId
+    setResults(null)
     setStatus('searching')
     setError(null)
+    setCollapsedFiles(new Set())
+    cancelInFlight()
     const timer = window.setTimeout(() => {
+      if (requestId.current !== id) return
       void api
         .invoke('workspace:search', {
+          searchId,
           query,
           caseSensitive: options.caseSensitive,
           regex: options.regex,
@@ -191,12 +252,15 @@ export function SearchProvider({ children }: { children: ReactNode }): JSX.Eleme
         .then(
           (response) => {
             if (requestId.current !== id) return
+            if (activeSearchIdRef.current === searchId) activeSearchIdRef.current = null
             setResults(response)
+            setScannedFiles(0)
             setStatus('done')
             setCollapsedFiles(new Set())
           },
           (searchError: unknown) => {
             if (requestId.current !== id) return
+            if (activeSearchIdRef.current === searchId) activeSearchIdRef.current = null
             console.error('[search] workspace search failed', searchError)
             setError(searchError instanceof Error ? searchError.message : String(searchError))
             setStatus('error')
@@ -257,6 +321,7 @@ export function SearchProvider({ children }: { children: ReactNode }): JSX.Eleme
       results,
       status,
       error,
+      scannedFiles,
       refresh,
       collapsedFiles,
       toggleFileCollapsed,
@@ -276,6 +341,7 @@ export function SearchProvider({ children }: { children: ReactNode }): JSX.Eleme
       results,
       status,
       error,
+      scannedFiles,
       refresh,
       collapsedFiles,
       toggleFileCollapsed,

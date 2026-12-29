@@ -1063,6 +1063,11 @@ export interface WorkspaceListFilesResponse {
 export interface WorkspaceSearchRequest {
   /** Plain text or regular expression (when `regex` is true). */
   query: string
+  /**
+   * Optional caller-chosen id; when present, incremental batches of matching
+   * files are pushed through `workspace:searchProgress` events while scanning.
+   */
+  searchId?: string
   caseSensitive?: boolean
   regex?: boolean
   /** Folder/file paths or globs restricting the search; empty searches the whole workspace. */
@@ -1095,6 +1100,19 @@ export interface WorkspaceSearchResponse {
   truncated: boolean
   /** Error message when `query` is not a valid regular expression. */
   invalidRegex?: string
+}
+
+/** Incremental search update emitted while a search with a `searchId` is running. */
+export interface WorkspaceSearchProgressEvent {
+  searchId: string
+  root: string
+  /** Newly matched files since the previous progress event. */
+  files: WorkspaceSearchFileResult[]
+  /** Cumulative number of result rows found so far. */
+  totalMatches: number
+  /** Cumulative number of candidate files examined so far. */
+  scannedFiles: number
+  truncated: boolean
 }
 
 export interface CopyTextRequest {
@@ -1571,6 +1589,7 @@ export interface EventMap {
   'terminal:cwd': TerminalCwdEvent
   'app:command': AppCommandEvent
   'update:changed': UpdateSnapshot
+  'workspace:searchProgress': WorkspaceSearchProgressEvent
 }
 
 export type InvokeChannel = keyof InvokeMap
@@ -1744,7 +1763,8 @@ export const EVENT_CHANNELS = [
   'terminal:exited',
   'terminal:cwd',
   'app:command',
-  'update:changed'
+  'update:changed',
+  'workspace:searchProgress'
 ] as const satisfies readonly EventChannel[]
 
 type Covered<T extends never> = T

@@ -1988,6 +1988,44 @@ describe('submodule operations', () => {
     expect(longMatch?.text.slice(from, to)).toBe('needle')
   }, 60_000)
 
+  it('streams incremental search progress when a searchId is supplied', async () => {
+    const root = await tempDir('gtd-svc-content-stream-')
+    const userData = await tempDir('gtd-svc-data-')
+    await mkdir(join(root, 'src'), { recursive: true })
+    await writeFile(join(root, 'src', 'a.ts'), 'alpha\nneedle one\n')
+    await writeFile(join(root, 'src', 'b.ts'), 'needle two\n')
+    await writeFile(join(root, 'src', 'c.ts'), 'nothing here\n')
+
+    const events: WorkspaceServiceEvent[] = []
+    const instance = service(userData, events)
+    const descriptor = await instance.open(root)
+
+    const final = await instance.searchContent({ query: 'needle', searchId: 'stream-1' })
+    expect(final.totalMatches).toBe(2)
+    const progress = events
+      .filter(
+        (event): event is Extract<WorkspaceServiceEvent, { type: 'searchProgress' }> =>
+          event.type === 'searchProgress'
+      )
+      .map((event) => event.progress)
+    expect(progress.length).toBeGreaterThan(0)
+    for (const event of progress) {
+      expect(event.searchId).toBe('stream-1')
+      expect(event.root).toBe(descriptor.root)
+    }
+    const last = progress.at(-1)
+    expect(last?.scannedFiles).toBeGreaterThanOrEqual(3)
+    expect(last?.totalMatches).toBe(2)
+    expect(
+      [...new Set(progress.flatMap((event) => event.files.map((file) => file.path)))].sort()
+    ).toEqual(['src/a.ts', 'src/b.ts'])
+
+    // Without a searchId the service stays silent (plain request/response callers).
+    events.length = 0
+    await instance.searchContent({ query: 'needle' })
+    expect(events.some((event) => event.type === 'searchProgress')).toBe(false)
+  }, 60_000)
+
   it('archives and ignores repositories through workspace.json with immediate effect', async () => {
     const root = await tempDir('gtd-svc-states-')
     const userData = await tempDir('gtd-svc-data-')

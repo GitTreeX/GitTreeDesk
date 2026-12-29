@@ -146,6 +146,7 @@ import type {
   WorkspaceListFilesResponse,
   WorkspaceSearchFileResult,
   WorkspaceSearchMatch,
+  WorkspaceSearchProgressEvent,
   WorkspaceSearchRequest,
   WorkspaceSearchResponse,
   WorkspaceSetIgnoredChangesRequest,
@@ -402,13 +403,45 @@ function messageOf(error: unknown): string {
 const SEARCH_MAX_MATCHES = 2000
 const SEARCH_MAX_MATCHES_PER_FILE = 100
 const SEARCH_MAX_FILES = 300
-const SEARCH_MAX_CANDIDATES = 20_000
 const SEARCH_MAX_FILE_BYTES = 2 * 1024 * 1024
 const SEARCH_MAX_WALK_ENTRIES = 100_000
 const SEARCH_MAX_LINE_CHARS = 400
 const SEARCH_LINE_LEAD = 40
 const SEARCH_WORKERS = 8
 const SEARCH_SKIP_DIRS = new Set(['.git', 'node_modules', '.svn', '.hg'])
+/** How often matched files are pushed to the renderer while a search is running. */
+const SEARCH_PROGRESS_INTERVAL_MS = 100
+/** Scan-only progress (no new matches) is pushed less often to avoid needless re-renders. */
+const SEARCH_SCAN_PROGRESS_INTERVAL_MS = 300
+
+/** Bounded work queue connecting the directory walker with the file-scanning workers. */
+class FileWorkQueue {
+  #items: string[] = []
+  #waiters: ((item: string | null) => void)[] = []
+  #closed = false
+
+  push(item: string): void {
+    if (this.#closed) return
+    const waiter = this.#waiters.shift()
+    if (waiter !== undefined) waiter(item)
+    else this.#items.push(item)
+  }
+
+  close(): void {
+    if (this.#closed) return
+    this.#closed = true
+    for (const waiter of this.#waiters.splice(0)) waiter(null)
+  }
+
+  next(): Promise<string | null> {
+    const item = this.#items.shift()
+    if (item !== undefined) return Promise.resolve(item)
+    if (this.#closed) return Promise.resolve(null)
+    return new Promise((resolve) => {
+      this.#waiters.push(resolve)
+    })
+  }
+}
 
 function sanitizeSearchPatterns(raw: readonly string[] | undefined): string[] {
   if (!Array.isArray(raw)) return []
@@ -509,6 +542,7 @@ export type WorkspaceServiceEvent =
   | { type: 'degraded'; root: string; kind: WatchScopeKind; dir: string; degraded: boolean }
   | { type: 'settingsChanged'; change: SettingsChange }
   | { type: 'keybindingsChanged'; change: KeybindingChange }
+  | { type: 'searchProgress'; progress: WorkspaceSearchProgressEvent }
 
 export interface WorkspaceServiceOptions {
   /** Directory holding `cache.db` and `settings.json` (normally Electron's userData). */
@@ -2951,8 +2985,12 @@ async restoreLast(): Promise<WorkspaceRestoreResponse> {
   /**
    * Content search across the workspace (plain text or regex). Skips VCS metadata,
    * dependency trees, configured excludes, binary and oversized files; applies the
-   * include/exclude path scopes and stops at bounded result and scan budgets. A
-   * newer call supersedes an in-flight one so rapid typing does not pile up work.
+   * include/exclude path scopes and stops at bounded result and scan budgets.
+   *
+   * Walking and matching are interleaved through a shared work queue, and when the
+   * request carries a `searchId`, matched files are pushed in throttled batches via
+   * `searchProgress` events so the UI can render results while the scan continues.
+   * A newer call supersedes an in-flight one so rapid typing does not pile up work.
    */
   async searchContent(request: WorkspaceSearchRequest): Promise<WorkspaceSearchResponse> {
     const session = this.#requireSession()
@@ -2966,6 +3004,8 @@ async restoreLast(): Promise<WorkspaceRestoreResponse> {
       request.caseSensitive === true
     )
     if ('error' in compiled) return { ...empty, invalidRegex: compiled.error }
+    const searchId =
+      typeof request.searchId === 'string' && request.searchId.length > 0 ? request.searchId : null
     const pattern = compiled.pattern
     const maxMatches = Math.min(
       Math.max(Math.trunc(request.limit ?? SEARCH_MAX_MATCHES), 1),
@@ -2977,49 +3017,88 @@ async restoreLast(): Promise<WorkspaceRestoreResponse> {
     const excludeMatch = exclude.length > 0 ? createScopeMatcher(exclude) : null
     const configExclude = createPathMatcher(session.config.exclude)
 
-    const candidates: string[] = []
-    const queue: string[] = [session.root]
-    let truncated = false
-    let visited = 0
-    while (queue.length > 0 && !truncated) {
-      if (this.#searchToken !== token) return empty
-      const dir = queue.shift()
-      if (dir === undefined) break
-      const dirents = await readdir(dir, { withFileTypes: true }).catch(() => null)
-      if (dirents === null) continue
-      for (const dirent of dirents) {
-        visited += 1
-        if (visited > SEARCH_MAX_WALK_ENTRIES || candidates.length >= SEARCH_MAX_CANDIDATES) {
-          truncated = true
-          break
-        }
-        const name = dirent.name
-        if (SEARCH_SKIP_DIRS.has(name)) continue
-        const child = posix.join(dir, name)
-        const relative = posix.relative(session.root, child)
-        if (configExclude(relative)) continue
-        if (excludeMatch !== null && excludeMatch(relative)) continue
-        if (dirent.isDirectory()) {
-          queue.push(child)
-        } else if (dirent.isFile()) {
-          if (includeMatch !== null && !includeMatch(relative)) continue
-          candidates.push(child)
-        }
-      }
-    }
-
     const files: WorkspaceSearchFileResult[] = []
-    const remaining = [...candidates]
+    let pending: WorkspaceSearchFileResult[] = []
     let totalMatches = 0
+    let scanned = 0
+    let truncated = false
     let aborted = false
+    let lastEmitAt = 0
+    let lastEmittedScanned = -1
+
+    const emitProgress = (): void => {
+      if (searchId === null || this.#searchToken !== token) return
+      const hasFiles = pending.length > 0
+      if (!hasFiles && scanned === lastEmittedScanned) return
+      const now = Date.now()
+      if (!hasFiles && now - lastEmitAt < SEARCH_SCAN_PROGRESS_INTERVAL_MS) return
+      const batch = pending
+      pending = []
+      lastEmitAt = now
+      lastEmittedScanned = scanned
+      this.#emit({
+        type: 'searchProgress',
+        progress: {
+          searchId,
+          root: session.root,
+          files: batch,
+          totalMatches,
+          scannedFiles: scanned,
+          truncated
+        }
+      })
+    }
+    const progressTimer =
+      searchId === null ? null : setInterval(emitProgress, SEARCH_PROGRESS_INTERVAL_MS)
+
+    const queue = new FileWorkQueue()
+    const producer = (async (): Promise<void> => {
+      const dirs: string[] = [session.root]
+      let visited = 0
+      try {
+        while (dirs.length > 0 && !aborted) {
+          if (this.#searchToken !== token) return
+          const dir = dirs.shift()
+          if (dir === undefined) break
+          const dirents = await readdir(dir, { withFileTypes: true }).catch(() => null)
+          if (dirents === null) continue
+          for (const dirent of dirents) {
+            if (aborted || this.#searchToken !== token) break
+            visited += 1
+            if (visited > SEARCH_MAX_WALK_ENTRIES) {
+              truncated = true
+              return
+            }
+            const name = dirent.name
+            if (SEARCH_SKIP_DIRS.has(name)) continue
+            const child = posix.join(dir, name)
+            const relative = posix.relative(session.root, child)
+            if (configExclude(relative)) continue
+            if (excludeMatch !== null && excludeMatch(relative)) continue
+            if (dirent.isDirectory()) {
+              dirs.push(child)
+            } else if (dirent.isFile()) {
+              if (includeMatch !== null && !includeMatch(relative)) continue
+              queue.push(child)
+            }
+          }
+        }
+      } finally {
+        queue.close()
+      }
+    })()
+
     const worker = async (): Promise<void> => {
       for (;;) {
         if (aborted || this.#searchToken !== token) return
-        const file = remaining.shift()
-        if (file === undefined) return
+        const file = await queue.next()
+        if (file === null) return
+        if (aborted || this.#searchToken !== token) return
+        scanned += 1
         if (files.length >= SEARCH_MAX_FILES) {
           truncated = true
           aborted = true
+          queue.close()
           return
         }
         const info = await stat(file).catch(() => null)
@@ -3028,7 +3107,7 @@ async restoreLast(): Promise<WorkspaceRestoreResponse> {
         }
         const buffer = await readFile(file).catch(() => null)
         if (buffer === null || looksBinary(buffer)) continue
-        if (this.#searchToken !== token) return
+        if (aborted || this.#searchToken !== token) return
         const text = buffer.toString('utf8').replace(/^\uFEFF/, '')
         const lines = text.split(/\r\n|\n|\r/)
         const matches: WorkspaceSearchMatch[] = []
@@ -3049,13 +3128,25 @@ async restoreLast(): Promise<WorkspaceRestoreResponse> {
           }
         }
         if (matches.length > 0) {
-          files.push({ path: posix.relative(session.root, file), matches })
+          const result: WorkspaceSearchFileResult = {
+            path: posix.relative(session.root, file),
+            matches
+          }
+          files.push(result)
+          if (searchId !== null) pending.push(result)
           totalMatches += matches.length
         }
+        if (aborted) queue.close()
       }
     }
-    await Promise.all(Array.from({ length: SEARCH_WORKERS }, () => worker()))
+
+    try {
+      await Promise.all([producer, ...Array.from({ length: SEARCH_WORKERS }, () => worker())])
+    } finally {
+      if (progressTimer !== null) clearInterval(progressTimer)
+    }
     if (this.#searchToken !== token) return empty
+    if (searchId !== null) emitProgress()
     files.sort((a, b) => a.path.localeCompare(b.path))
     return { files, totalMatches, truncated }
   }

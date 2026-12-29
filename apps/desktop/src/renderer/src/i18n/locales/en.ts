@@ -96,6 +96,8 @@ const en = {
     excludePlaceholder: 'Exclude: dist, **/*.test.ts',
     excludeLabel: 'Folders, repositories or files to exclude — comma-separated paths or globs',
     searching: 'Searching…',
+    searchingScanned: 'Searching… {{scanned}} files scanned',
+    searchingProgress: 'Searching… {{scanned}} files scanned, {{matches}} matches found',
     summary: '{{matches}} results in {{files}} files',
     truncated: 'showing partial results — narrow the search',
     noResults: 'No results found',

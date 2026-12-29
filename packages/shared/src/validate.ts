@@ -418,6 +418,7 @@ export const invokeSchemas = {
   'workspace:listFiles': z.object({ limit: z.number().int().min(1).max(200_000).optional() }),
   'workspace:search': z.object({
     query: z.string().max(2000),
+    searchId: z.string().min(1).max(120).optional(),
     caseSensitive: z.boolean().optional(),
     regex: z.boolean().optional(),
     include: z.array(z.string().max(1024)).max(100).optional(),

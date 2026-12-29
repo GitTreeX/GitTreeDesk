@@ -98,6 +98,8 @@ export const zhHansResource: TranslationResource = {
     excludePlaceholder: '排除：dist, **/*.test.ts',
     excludeLabel: '排除的目录、仓库或文件 — 逗号分隔的路径或通配符',
     searching: '正在搜索…',
+    searchingScanned: '正在搜索… 已扫描 {{scanned}} 个文件',
+    searchingProgress: '正在搜索… 已扫描 {{scanned}} 个文件，找到 {{matches}} 个结果',
     summary: '{{files}} 个文件中有 {{matches}} 个结果',
     truncated: '仅显示部分结果——请缩小搜索范围',
     noResults: '未找到匹配结果',

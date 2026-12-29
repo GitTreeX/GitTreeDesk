@@ -102,6 +102,9 @@ export function createEventBroadcaster(): EventBroadcaster {
         case 'keybindingsChanged':
           broadcast('keybindings:changed', toKeybindingsChangedEvent(event.change))
           break
+        case 'searchProgress':
+          broadcast('workspace:searchProgress', event.progress)
+          break
       }
     },
     handleCommitMessage(event) {
