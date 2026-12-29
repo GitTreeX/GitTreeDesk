@@ -307,7 +307,7 @@ function RepoGraphView({ tab }: { tab: GraphTab }): JSX.Element | null {
   const [detailAttempt, setDetailAttempt] = useState(0)
   const [compareBase, setCompareBase] = useState<string | null>(null)
   const [compare, setCompare] = useState<CompareState | null>(null)
-  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
+  const [menu, setMenu] = useState<{ x: number; y: number; branch: string | null } | null>(null)
 
   const layout = useMemo(() => layoutCommits(commits), [commits])
   const laneCount = Math.max(layout.laneCount, 1)
@@ -529,13 +529,16 @@ function RepoGraphView({ tab }: { tab: GraphTab }): JSX.Element | null {
     setDetailSha(sha)
   }, [])
 
-  const openRowMenu = useCallback((event: ReactMouseEvent, sha: string): void => {
-    event.preventDefault()
-    rootRef.current?.focus()
-    setCursor(sha)
-    setSelection((current) => (current.has(sha) ? current : new Set([sha])))
-    setMenu({ x: event.clientX, y: event.clientY })
-  }, [])
+  const openRowMenu = useCallback(
+    (event: ReactMouseEvent, sha: string, branch: string | null = null): void => {
+      event.preventDefault()
+      rootRef.current?.focus()
+      setCursor(sha)
+      setSelection((current) => (current.has(sha) ? current : new Set([sha])))
+      setMenu({ x: event.clientX, y: event.clientY, branch })
+    },
+    []
+  )
 
   const openDetailsMenu = useCallback(
     (event: ReactMouseEvent): void => {
@@ -544,7 +547,7 @@ function RepoGraphView({ tab }: { tab: GraphTab }): JSX.Element | null {
         setCursor(detailSha)
         setSelection(new Set([detailSha]))
       }
-      setMenu({ x: event.clientX, y: event.clientY })
+      setMenu({ x: event.clientX, y: event.clientY, branch: null })
     },
     [detailSha, selection]
   )
@@ -590,7 +593,13 @@ function RepoGraphView({ tab }: { tab: GraphTab }): JSX.Element | null {
         onSelect: () => operations.openCreateBranch(record, { startPoint: single.sha })
       })
       const commitRefs = refs.get(single.sha) ?? []
+      // Right-clicking a branch chip acts on that branch instead of the first one at the commit.
+      const selectedBranch =
+        menu.branch !== null
+          ? (commitRefs.find((ref) => ref.kind === 'branch' && ref.name === menu.branch) ?? null)
+          : null
       const localBranch =
+        selectedBranch ??
         commitRefs.find((ref) => ref.kind === 'branch' && ref.isHead) ??
         commitRefs.find((ref) => ref.kind === 'branch')
       const pushTarget = localBranch?.name ?? (detached ? null : (headStatus?.ref ?? null))
@@ -612,7 +621,9 @@ function RepoGraphView({ tab }: { tab: GraphTab }): JSX.Element | null {
         }
       })
       const deleteTarget =
-        commitRefs.find((ref) => ref.kind === 'branch' && !ref.isHead) ?? null
+        selectedBranch ??
+        commitRefs.find((ref) => ref.kind === 'branch' && !ref.isHead) ??
+        null
       items.push({
         label:
           deleteTarget !== null
@@ -779,7 +790,7 @@ function RepoGraphView({ tab }: { tab: GraphTab }): JSX.Element | null {
                     >
                       <span className="w-full truncate text-xs">{candidate.name}</span>
                       <span
-                        className="w-full truncate font-mono text-[10px] leading-3 text-muted"
+                        className="w-full truncate font-mono text-[10px] leading-3 text-muted/70"
                         title={candidate.relPath}
                       >
                         {candidate.relPath}
@@ -1096,6 +1107,11 @@ function RepoGraphView({ tab }: { tab: GraphTab }): JSX.Element | null {
                               ? t('graph.chips.head', { branch: ref.name })
                               : ref.fullName
                           }
+                          onContextMenu={(event) => {
+                            if (ref.kind !== 'branch') return
+                            event.stopPropagation()
+                            openRowMenu(event, commit.sha, ref.name)
+                          }}
                         >
                           {ref.isHead ? `HEAD → ${ref.name}` : ref.name}
                         </span>
