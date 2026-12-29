@@ -987,6 +987,7 @@ const en = {
       checkout: 'Checkout Commit',
       createBranch: 'Create Branch Here…',
       createTag: 'Create Tag Here…',
+      push: 'Push to Remote…',
       cherryPick: 'Cherry-pick…',
       revert: 'Revert…',
       cherryPickMany: 'Cherry-pick {{count}} Commits…',

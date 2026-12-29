@@ -317,10 +317,11 @@ function RepoGraphView({ tab }: { tab: GraphTab }): JSX.Element | null {
   const bySha = useMemo(() => new Map(commits.map((commit) => [commit.sha, commit])), [commits])
   const refs = useMemo(() => refsBySha(slice?.refs ?? []), [slice?.refs])
 
-  const headStatus = workspace.statuses.get(gitDir)?.status.head
+  const status = workspace.statuses.get(gitDir)?.status ?? null
+  const headStatus = status?.head
   const detached = headStatus?.detached === true
-  const operation = workspace.statuses.get(gitDir)?.status.operation ?? 'none'
-  const conflicts = workspace.statuses.get(gitDir)?.status.conflicted.length ?? 0
+  const operation = status?.operation ?? 'none'
+  const conflicts = status?.conflicted.length ?? 0
 
   const virtualizer = useVirtualizer({
     count: commits.length,
@@ -589,9 +590,27 @@ function RepoGraphView({ tab }: { tab: GraphTab }): JSX.Element | null {
         label: t('graph.menu.createBranch'),
         onSelect: () => operations.openCreateBranch(record, { startPoint: single.sha })
       })
+      const commitRefs = refs.get(single.sha) ?? []
+      const localBranch =
+        commitRefs.find((ref) => ref.kind === 'branch' && ref.isHead) ??
+        commitRefs.find((ref) => ref.kind === 'branch')
+      const pushTarget = localBranch?.name ?? (detached ? null : (headStatus?.ref ?? null))
+      const pushHasUpstream =
+        localBranch !== undefined ? localBranch.upstream !== null : status?.upstream != null
       items.push({
         label: t('graph.menu.createTag'),
         onSelect: () => operations.openCreateTag(record, { target: single.sha })
+      })
+      items.push({
+        label: t('graph.menu.push'),
+        disabled: pushTarget === null,
+        onSelect: () => {
+          if (pushTarget === null) return
+          operations.pushBranch(record, pushTarget, {
+            hasUpstream: pushHasUpstream,
+            selectAllRemotes: true
+          })
+        }
       })
       items.push({
         divider: true,
@@ -673,6 +692,7 @@ function RepoGraphView({ tab }: { tab: GraphTab }): JSX.Element | null {
     compareBase,
     copyText,
     detached,
+    headStatus,
     isPushed,
     menu,
     operations,
@@ -680,6 +700,7 @@ function RepoGraphView({ tab }: { tab: GraphTab }): JSX.Element | null {
     refs,
     runCompare,
     selectedTargets,
+    status,
     t
   ])
 

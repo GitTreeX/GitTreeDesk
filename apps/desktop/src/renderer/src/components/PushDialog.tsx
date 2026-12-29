@@ -6,6 +6,8 @@ export interface PushDialogProps {
   remotes: readonly string[]
   /** Preselected remote; the first entry is used when it is missing. */
   defaultRemote: string | null
+  /** Preselect every configured remote instead of only the default one. */
+  preselectAll?: boolean
   /** The branch has no upstream yet, so publishing is offered. */
   publish: boolean
   onConfirm: (selection: { remotes: string[]; publish: boolean }) => void
@@ -16,6 +18,7 @@ export function PushDialog({
   branch,
   remotes,
   defaultRemote,
+  preselectAll = false,
   publish,
   onConfirm,
   onClose
@@ -23,8 +26,8 @@ export function PushDialog({
   const { t } = useTranslation()
   const confirmRef = useRef<HTMLButtonElement | null>(null)
   const preselected = defaultRemote !== null && remotes.includes(defaultRemote) ? defaultRemote : remotes[0]
-  const [selected, setSelected] = useState<readonly string[]>(
-    preselected === undefined ? [] : [preselected]
+  const [selected, setSelected] = useState<readonly string[]>(() =>
+    preselectAll ? [...remotes] : preselected === undefined ? [] : [preselected]
   )
   const [publishUpstream, setPublishUpstream] = useState(publish)
 

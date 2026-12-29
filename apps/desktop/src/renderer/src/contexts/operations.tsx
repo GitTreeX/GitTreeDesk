@@ -98,6 +98,8 @@ interface PushAsk {
   upstreamRemote: string | null
   /** Preselected remote of the select dialog; `null` when none is configured. */
   defaultRemote: string | null
+  /** Preselect every configured remote in the select dialog. */
+  selectAllRemotes?: boolean
 }
 
 interface PushRunOptions {
@@ -937,7 +939,11 @@ export function OperationsProvider({ children }: { children: ReactNode }): JSX.E
   )
 
   const pushBranch = useCallback(
-    (record: RepoRecord, branch: string, options?: { hasUpstream?: boolean }) => {
+    (
+      record: RepoRecord,
+      branch: string,
+      options?: { hasUpstream?: boolean; selectAllRemotes?: boolean }
+    ) => {
       void (async () => {
         try {
           const { remotes, defaultRemote } = await api.invoke('git:remotes', {
@@ -954,7 +960,8 @@ export function OperationsProvider({ children }: { children: ReactNode }): JSX.E
             remotes: remotes.map((remote) => remote.name),
             publish: options?.hasUpstream === false,
             upstreamRemote: null,
-            defaultRemote
+            defaultRemote,
+            selectAllRemotes: options?.selectAllRemotes === true
           })
         } catch (failure) {
           notifyServiceError(failure, t)
@@ -1288,6 +1295,7 @@ export function OperationsProvider({ children }: { children: ReactNode }): JSX.E
           branch={pushAsk.branch}
           remotes={pushAsk.remotes}
           defaultRemote={pushAsk.defaultRemote}
+          preselectAll={pushAsk.selectAllRemotes === true}
           publish={pushAsk.publish}
           onConfirm={({ remotes, publish }) => {
             const ask = pushAsk

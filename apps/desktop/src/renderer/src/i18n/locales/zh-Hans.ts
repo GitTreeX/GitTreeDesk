@@ -970,6 +970,7 @@ export const zhHansResource: TranslationResource = {
       checkout: '检出此提交',
       createBranch: '在此新建分支…',
       createTag: '在此新建标签…',
+      push: '推送到远端…',
       cherryPick: '拣选…',
       revert: '还原…',
       cherryPickMany: '拣选 {{count}} 个提交…',
