@@ -47,7 +47,7 @@ Right-click any commit (or use the details panel):
 
 | Action | Notes |
 |---|---|
-| Checkout commit | detached HEAD with "Create branch here" banner |
+| Checkout commit | detached HEAD with "Create branch here" banner; right-clicking a branch chip offers Checkout branch for that branch instead |
 | Create branch here / Create tag here | picker dialogs |
 | Push to remote… | pushes the branch at that commit (or the current branch); the dialog preselects every remote and lets you uncheck any before confirming |
 | Delete branch… | deletes the local branch at that commit (right-click a branch chip to pick that branch; a branch checked out here is skipped); an unmerged branch asks again and keeps a backup for undo |

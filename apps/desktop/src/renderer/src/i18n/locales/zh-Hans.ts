@@ -1009,6 +1009,7 @@ export const zhHansResource: TranslationResource = {
     },
     menu: {
       checkout: '检出此提交',
+      checkoutBranch: '检出分支“{{branch}}”',
       createBranch: '在此新建分支…',
       createTag: '在此新建标签…',
       push: '推送到远端…',

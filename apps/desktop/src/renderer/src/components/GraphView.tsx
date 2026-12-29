@@ -482,6 +482,24 @@ function RepoGraphView({ tab }: { tab: GraphTab }): JSX.Element | null {
     [gitDir, t]
   )
 
+  const checkoutBranch = useCallback(
+    (name: string): void => {
+      void (async () => {
+        try {
+          const { stash } = await api.invoke('git:branchCheckout', { gitDir, name })
+          notify({ message: t('branches.switched', { name }) })
+          // Attaching HEAD to a branch at the current commit does not move its sha.
+          graph.reload(gitDir)
+          const notice = stashNotice(stash, t)
+          if (notice !== null) notify({ message: notice, tone: stash.stashConflict ? 'error' : 'info' })
+        } catch (failure) {
+          notifyServiceError(failure, t)
+        }
+      })()
+    },
+    [gitDir, graph, t]
+  )
+
   const openCompareFile = useCallback(
     (from: string, to: string, file: FileChange): void => {
       if (record === null) return
@@ -649,20 +667,30 @@ function RepoGraphView({ tab }: { tab: GraphTab }): JSX.Element | null {
     const single = selectedTargets.length === 1 ? selectedTargets[0] : undefined
     if (single !== undefined) {
       const refName = prioritizedRefName(refs.get(single.sha) ?? [])
-      items.push({
-        label: t('graph.menu.checkout'),
-        onSelect: () => checkoutCommit(single.sha)
-      })
-      items.push({
-        label: t('graph.menu.createBranch'),
-        onSelect: () => operations.openCreateBranch(record, { startPoint: single.sha })
-      })
       const commitRefs = refs.get(single.sha) ?? []
       // Right-clicking a branch chip acts on that branch instead of the first one at the commit.
       const selectedBranch =
         menu.branch !== null
           ? (commitRefs.find((ref) => ref.kind === 'branch' && ref.name === menu.branch) ?? null)
           : null
+      if (selectedBranch !== null) {
+        items.push({
+          label: t('graph.menu.checkoutBranch', { branch: selectedBranch.name }),
+          disabled: selectedBranch.isHead || record.kind === 'bare',
+          onSelect: () => {
+            if (!selectedBranch.isHead) checkoutBranch(selectedBranch.name)
+          }
+        })
+      } else {
+        items.push({
+          label: t('graph.menu.checkout'),
+          onSelect: () => checkoutCommit(single.sha)
+        })
+      }
+      items.push({
+        label: t('graph.menu.createBranch'),
+        onSelect: () => operations.openCreateBranch(record, { startPoint: single.sha })
+      })
       const localBranch =
         selectedBranch ??
         commitRefs.find((ref) => ref.kind === 'branch' && ref.isHead) ??
@@ -775,6 +803,7 @@ function RepoGraphView({ tab }: { tab: GraphTab }): JSX.Element | null {
     }
     return items
   }, [
+    checkoutBranch,
     checkoutCommit,
     compareBase,
     copyText,

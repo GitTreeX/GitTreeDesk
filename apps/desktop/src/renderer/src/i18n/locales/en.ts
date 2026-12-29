@@ -1026,6 +1026,7 @@ const en = {
     },
     menu: {
       checkout: 'Checkout Commit',
+      checkoutBranch: 'Checkout Branch “{{branch}}”',
       createBranch: 'Create Branch Here…',
       createTag: 'Create Tag Here…',
       push: 'Push to Remote…',
