@@ -1014,6 +1014,17 @@ export function ScmView(): JSX.Element {
     ]
   }
 
+  const terminalItem = (path: string, record: RepoRecord): ContextMenuItem => ({
+    label: t('menu.openTerminal'),
+    disabled: record.worktreePrunable !== undefined && record.worktreePrunable !== null,
+    onSelect: () => terminal.open(path)
+  })
+
+  const repoMenuItems = (section: ScmRepoSection): ContextMenuItem[] => [
+    ...locateItems(section.record.path, section.record),
+    { ...terminalItem(section.record.path, section.record), divider: true }
+  ]
+
   const menuItems = (item: FlatItem): ContextMenuItem[] => {
     const itemPath = absPath(item.section.record, item.row.path)
     const itemKind = item.row.path.endsWith('/') ? ('dir' as const) : ('file' as const)
@@ -1030,7 +1041,7 @@ export function ScmView(): JSX.Element {
         ...locateItems(itemPath, item.section.record).map((entry, index) =>
           index === 0 ? { ...entry, divider: true } : entry
         ),
-        { label: t('menu.openTerminal'), onSelect: () => terminal.open(dirOf(item)) },
+        terminalItem(dirOf(item), item.section.record),
         {
           label: t('menu.openWith'),
           onSelect: () => externalTools.openWith({ path: itemPath, kind: itemKind })
@@ -1095,7 +1106,7 @@ export function ScmView(): JSX.Element {
       divider: true,
       onSelect: () => operations.openStashCreate(item.section.record, { paths: stashPaths })
     })
-    menu.push({ divider: true, label: t('menu.openTerminal'), onSelect: () => terminal.open(dirOf(item)) })
+    menu.push({ ...terminalItem(dirOf(item), item.section.record), divider: true })
     menu.push(...locateItems(itemPath, item.section.record))
     menu.push({
       label: t('menu.openWith'),
@@ -1585,7 +1596,7 @@ export function ScmView(): JSX.Element {
               ? menuItems(menu.item)
               : menu.kind === 'dir'
                 ? dirMenuItems(menu.section, menu.path, menu.group)
-                : locateItems(menu.section.record.path, menu.section.record)
+                : repoMenuItems(menu.section)
           }
           onClose={() => setMenu(null)}
         />
