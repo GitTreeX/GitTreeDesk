@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
   type JSX,
+  type ClipboardEvent as ReactClipboardEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent
 } from 'react'
@@ -1507,7 +1508,25 @@ function RepoGraphView({ tab }: { tab: GraphTab }): JSX.Element | null {
                     ⚑ {detailStash.selector}
                   </span>
                 )}
-                <p className="mt-1 text-sm break-words whitespace-pre-wrap text-ink">
+                <p
+                  className="mt-1 text-sm break-words whitespace-pre-wrap text-ink"
+                  onCopy={(event: ReactClipboardEvent<HTMLParagraphElement>) => {
+                    // Selecting a whole paragraph in Chromium appends the paragraph break;
+                    // commit messages are copied as plain single text without trailing newlines.
+                    const selection = window.getSelection()
+                    if (selection === null || selection.isCollapsed || selection.rangeCount === 0) return
+                    const range = selection.getRangeAt(0)
+                    const container = event.currentTarget
+                    if (!container.contains(range.startContainer) || !container.contains(range.endContainer)) {
+                      return
+                    }
+                    event.clipboardData.setData(
+                      'text/plain',
+                      selection.toString().replace(/(?:\r\n|\r|\n)+$/, '')
+                    )
+                    event.preventDefault()
+                  }}
+                >
                   {details.message}
                 </p>
                 <dl className="mt-3 space-y-0.5 text-xs">
