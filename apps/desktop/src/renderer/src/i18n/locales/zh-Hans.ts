@@ -991,6 +991,7 @@ export const zhHansResource: TranslationResource = {
       noFiles: '没有文件变更',
       copyShortId: '复制短 SHA',
       copyLongId: '复制完整 SHA',
+      copyMessage: '复制提交信息',
       fileMenu: {
         fileName: '复制文件名',
         repoPath: '复制相对代码仓库路径',

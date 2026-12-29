@@ -384,6 +384,7 @@ function RepoGraphView({ tab }: { tab: GraphTab }): JSX.Element | null {
   const [stashDropAsk, setStashDropAsk] = useState<GraphStashEntry | null>(null)
   const [menu, setMenu] = useState<{ x: number; y: number; branch: string | null } | null>(null)
   const [shaMenu, setShaMenu] = useState<{ x: number; y: number; sha: string } | null>(null)
+  const [messageMenu, setMessageMenu] = useState<{ x: number; y: number; message: string } | null>(null)
   const [fileMenu, setFileMenu] = useState<{ x: number; y: number; file: CommitFileStat } | null>(null)
 
   const layout = useMemo(() => layoutCommits(commits), [commits])
@@ -664,11 +665,12 @@ function RepoGraphView({ tab }: { tab: GraphTab }): JSX.Element | null {
       } else if (event.key === 'Escape') {
         if (menu !== null) setMenu(null)
         else if (shaMenu !== null) setShaMenu(null)
+        else if (messageMenu !== null) setMessageMenu(null)
         else if (fileMenu !== null) setFileMenu(null)
         else if (detailSha !== null) setDetailSha(null)
       }
     },
-    [cursor, detailSha, fileMenu, menu, moveCursor, shaMenu]
+    [cursor, detailSha, fileMenu, menu, messageMenu, moveCursor, shaMenu]
   )
 
   const clickRow = useCallback(
@@ -972,6 +974,16 @@ function RepoGraphView({ tab }: { tab: GraphTab }): JSX.Element | null {
       }
     ]
   }, [copyText, shaMenu, t])
+
+  const messageMenuItems = useMemo<ContextMenuItem[]>(() => {
+    if (messageMenu === null) return []
+    return [
+      {
+        label: t('graph.details.copyMessage'),
+        onSelect: () => copyText(messageMenu.message)
+      }
+    ]
+  }, [copyText, messageMenu, t])
 
   const fileMenuItems = useMemo<ContextMenuItem[]>(() => {
     if (fileMenu === null || record === null) return []
@@ -1507,7 +1519,13 @@ function RepoGraphView({ tab }: { tab: GraphTab }): JSX.Element | null {
                     ⚑ {detailStash.selector}
                   </span>
                 )}
-                <p className="mt-1 text-sm break-words whitespace-pre-wrap text-ink">
+                <p
+                  className="mt-1 text-sm break-words whitespace-pre-wrap text-ink"
+                  onContextMenu={(event) => {
+                    event.preventDefault()
+                    setMessageMenu({ x: event.clientX, y: event.clientY, message: details.message })
+                  }}
+                >
                   {details.message}
                 </p>
                 <dl className="mt-3 space-y-0.5 text-xs">
@@ -1569,6 +1587,15 @@ function RepoGraphView({ tab }: { tab: GraphTab }): JSX.Element | null {
 
       {shaMenu !== null && shaMenuItems.length > 0 && (
         <ContextMenu x={shaMenu.x} y={shaMenu.y} items={shaMenuItems} onClose={() => setShaMenu(null)} />
+      )}
+
+      {messageMenu !== null && messageMenuItems.length > 0 && (
+        <ContextMenu
+          x={messageMenu.x}
+          y={messageMenu.y}
+          items={messageMenuItems}
+          onClose={() => setMessageMenu(null)}
+        />
       )}
 
       {fileMenu !== null && fileMenuItems.length > 0 && (

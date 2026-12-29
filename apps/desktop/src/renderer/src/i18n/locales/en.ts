@@ -1008,6 +1008,7 @@ const en = {
       noFiles: 'No file changes',
       copyShortId: 'Copy Short SHA',
       copyLongId: 'Copy Full SHA',
+      copyMessage: 'Copy Commit Message',
       fileMenu: {
         fileName: 'Copy File Name',
         repoPath: 'Copy Repository-Relative Path',
