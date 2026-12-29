@@ -11,6 +11,7 @@ import {
 import { useTranslation } from 'react-i18next'
 import type { GitRef, RepoRecord } from '@gitreedesk/shared'
 import { api } from '../api'
+import { useGraph } from '../contexts/graph'
 import { errorText, notifyServiceError, stashNotice } from '../lib/reporting'
 import { notify } from '../notify'
 
@@ -28,6 +29,7 @@ export function CreateBranchDialog({
   onCreated?: () => void
 }): JSX.Element {
   const { t } = useTranslation()
+  const { reload: reloadGraph } = useGraph()
   const [refs, setRefs] = useState<readonly GitRef[]>([])
   const [name, setName] = useState(initialName ?? '')
   const [start, setStart] = useState(initialStartPoint ?? 'HEAD')
@@ -78,6 +80,8 @@ export function CreateBranchDialog({
           ...(track && remoteStart !== null ? { upstream: startValue } : {})
         })
         notify({ message: t('branches.created', { name: branch }) })
+        // A branch created without checkout adds a ref but leaves HEAD unchanged.
+        reloadGraph(record.gitDir)
         const notice = stashNotice(result.stash, t)
         if (notice !== null) {
           notify({ message: notice, tone: result.stash.stashConflict ? 'error' : 'info' })
