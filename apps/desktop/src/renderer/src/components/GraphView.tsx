@@ -930,6 +930,16 @@ function RepoGraphView({ tab }: { tab: GraphTab }): JSX.Element | null {
               ))}
             </select>
           </label>
+          <button
+            type="button"
+            title={t('graph.refresh')}
+            aria-label={t('graph.refresh')}
+            disabled={slice.loading}
+            className="shrink-0 rounded border border-line bg-canvas px-2 py-0.5 text-muted hover:bg-ink/5 hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
+            onClick={() => graph.reload(gitDir)}
+          >
+            {t('graph.refresh')}
+          </button>
         </div>
 
         {detached && record !== null && (

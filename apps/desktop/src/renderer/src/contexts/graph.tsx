@@ -504,6 +504,15 @@ export function GraphProvider({ children }: { children: ReactNode }): JSX.Elemen
     [loadFirstPage, trimStores]
   )
 
+  // Restored graph tabs must hydrate their slices even though openGraph never ran
+  // for them in this window; otherwise the tab would render blank.
+  useEffect(() => {
+    if (root === null) return
+    for (const tab of editor.tabs) {
+      if (tab.kind === 'graph') ensure(tab.repo.gitDir)
+    }
+  }, [editor.tabs, ensure, root])
+
   // A moved HEAD (commit, checkout, rewrite) refreshes a loaded slice.
   useEffect(() => {
     if (root === null) return

@@ -42,6 +42,7 @@ import {
 import { notify, notifyError } from '../notify'
 import { fetchAllTargets } from '../tree/repos-model'
 import { useUiState } from '../use-ui-state'
+import { useGraph } from './graph'
 import { useTreeUi } from './tree'
 import { useSubmodules } from './submodules'
 import { useWorkspace } from './workspace'
@@ -194,6 +195,7 @@ export function OperationsProvider({ children }: { children: ReactNode }): JSX.E
   const { t } = useTranslation()
   const { descriptor, statuses } = useWorkspace()
   const tree = useTreeUi()
+  const { reload: reloadGraph } = useGraph()
   const { submodulesFor, refresh: refreshSubmodules } = useSubmodules()
   const [dialog, setDialog] = useState<DialogState | null>(null)
   const [opAsk, setOpAsk] = useState<OpAsk | null>(null)
@@ -903,6 +905,8 @@ export function OperationsProvider({ children }: { children: ReactNode }): JSX.E
         }
         const pushed = results.filter((result) => result.ok)
         const failed = results.filter((result) => !result.ok)
+        // A push moves remote-tracking refs and outgoing markers even when HEAD stays put.
+        if (pushed.length > 0) reloadGraph(record.gitDir)
         if (failed.length === 0) {
           notify({ message: describe(pushed) })
           return
@@ -935,7 +939,7 @@ export function OperationsProvider({ children }: { children: ReactNode }): JSX.E
         pushRef.current = false
       }
     },
-    [t]
+    [reloadGraph, t]
   )
 
   const pushBranch = useCallback(
