@@ -89,7 +89,7 @@ describe('layoutCommits', () => {
         sha: 'r',
         lane: 1,
         edges: [
-          { fromLane: -1, toLane: 0, colorLane: 0 },
+          { fromLane: -1, toLane: 0, colorLane: 1 },
           { fromLane: 0, toLane: 0, colorLane: 0 },
           { fromLane: 1, toLane: -1, colorLane: 1 }
         ],
@@ -128,10 +128,38 @@ describe('layoutCommits', () => {
       commit('b')
     ])
 
-    // Both A and C join B's line instead of seeding duplicate waiting lanes.
-    expect(layout.rows[2]?.edges).toContainEqual({ fromLane: -1, toLane: 1, colorLane: 1 })
-    expect(layout.rows[3]?.edges).toContainEqual({ fromLane: -1, toLane: 1, colorLane: 1 })
+    // Both A and C join B's line instead of seeding duplicate waiting lanes;
+    // each joining segment keeps the color of the lane it leaves.
+    expect(layout.rows[2]?.edges).toContainEqual({ fromLane: -1, toLane: 1, colorLane: 0 })
+    expect(layout.rows[3]?.edges).toContainEqual({ fromLane: -1, toLane: 1, colorLane: 2 })
     expect(layout.rows[4]).toMatchObject({ sha: 'b', lane: 1 })
+  })
+
+  it('paints a first-parent join with the leaving lane color', () => {
+    const layout = layoutCommits([
+      commit('merge', ['base', 'side']),
+      commit('side', ['base']),
+      commit('base')
+    ])
+
+    // The side lane ends on its dot and joins base's existing lane; the bending
+    // segment must keep the side lane's color instead of switching to base's.
+    expect(layout.rows[1]).toMatchObject({ sha: 'side', lane: 1 })
+    expect(layout.rows[1]?.edges).toContainEqual({ fromLane: -1, toLane: 0, colorLane: 1 })
+  })
+
+  it('keeps the target color for an extra merge parent that already has a lane', () => {
+    const layout = layoutCommits([
+      commit('tip', ['base', 'side']),
+      commit('m', ['other', 'base']),
+      commit('base'),
+      commit('side'),
+      commit('other')
+    ])
+
+    // M is on lane 2; its second parent base is already tracked on lane 0.
+    expect(layout.rows[1]).toMatchObject({ sha: 'm', lane: 2 })
+    expect(layout.rows[1]?.edges).toContainEqual({ fromLane: -1, toLane: 0, colorLane: 0 })
   })
 
   it('reuses a freed lane for a later tip', () => {

@@ -75,7 +75,13 @@ export function layoutCommits(commits: readonly CommitInfo[]): GraphLayout {
       const existing = lanes.findIndex((value, index) => index !== lane && value === parent)
       if (existing >= 0) {
         // Another line of development already waits here; the dot joins it.
-        edges.push({ fromLane: -1, toLane: existing, colorLane: existing })
+        // A first-parent join keeps this lane's color so the branch segment
+        // matches the dot it leaves; extra merge parents take the target color.
+        edges.push({
+          fromLane: -1,
+          toLane: existing,
+          colorLane: p === 0 ? lane : existing
+        })
         if (p === 0) lanes[lane] = null
         continue
       }
