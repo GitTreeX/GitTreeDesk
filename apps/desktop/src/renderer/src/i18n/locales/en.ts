@@ -318,6 +318,7 @@ const en = {
     followRenames: 'Follow renames',
     historyAsPath: 'as {{path}}',
     compareWith: 'Compare with…',
+    openLocal: 'Open Local File',
     copyPatch: 'Copy as Patch',
     patchCopied: 'Patch copied',
     outdated: 'The diff is out of date.',
@@ -1003,7 +1004,15 @@ const en = {
       author: 'Author',
       committer: 'Committer',
       files: '{{count}} files changed',
-      noFiles: 'No file changes'
+      noFiles: 'No file changes',
+      copyShortId: 'Copy Short ID',
+      copyLongId: 'Copy Long ID',
+      fileMenu: {
+        fileName: 'Copy File Name',
+        repoPath: 'Copy Repository-Relative Path',
+        workspacePath: 'Copy Workspace-Relative Path',
+        absolutePath: 'Copy Absolute Path'
+      }
     },
     compare: {
       select: 'Select for Compare',

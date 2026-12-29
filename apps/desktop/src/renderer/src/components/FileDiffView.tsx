@@ -641,6 +641,16 @@ export function FileDiffView({
               {t('diff.compareWith')}
             </button>
           )}
+          {tab.kind === 'commit' && (
+            <button
+              type="button"
+              title={`${tab.repo.repoPath}/${tab.path}`}
+              className="rounded border border-line px-1.5 py-0.5 text-xs text-muted hover:bg-ink/5 hover:text-ink"
+              onClick={() => editorCtx.openFile(`${tab.repo.repoPath}/${tab.path}`)}
+            >
+              {t('diff.openLocal')}
+            </button>
+          )}
           {tab.kind === 'file' && (
             <button
               type="button"

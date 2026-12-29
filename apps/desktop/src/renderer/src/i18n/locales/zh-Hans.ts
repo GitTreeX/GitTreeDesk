@@ -319,6 +319,7 @@ export const zhHansResource: TranslationResource = {
     followRenames: '跟随重命名',
     historyAsPath: '当时名为 {{path}}',
     compareWith: '对比目标…',
+    openLocal: '打开本地文件',
     copyPatch: '复制为补丁',
     patchCopied: '补丁已复制',
     outdated: '差异已过期。',
@@ -986,7 +987,15 @@ export const zhHansResource: TranslationResource = {
       author: '作者',
       committer: '提交者',
       files: '{{count}} 个文件变更',
-      noFiles: '没有文件变更'
+      noFiles: '没有文件变更',
+      copyShortId: '复制短 ID',
+      copyLongId: '复制长 ID',
+      fileMenu: {
+        fileName: '复制文件名',
+        repoPath: '复制相对代码仓库路径',
+        workspacePath: '复制相对工作区路径',
+        absolutePath: '复制绝对路径'
+      }
     },
     compare: {
       select: '选择用于对比',

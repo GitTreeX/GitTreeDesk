@@ -22,7 +22,7 @@ import {
   type RepoRecord
 } from '@gitreedesk/shared'
 import { api } from '../api'
-import { repoInfoOf, useEditor, type GraphTab } from '../contexts/editor'
+import { baseName, repoInfoOf, useEditor, type GraphTab } from '../contexts/editor'
 import { EMPTY_GRAPH_FILTERS, useGraph, type GraphFilters } from '../contexts/graph'
 import { useOperations, type CommitTarget } from '../contexts/operations-context'
 import { useSettings } from '../contexts/settings'
@@ -367,6 +367,8 @@ function RepoGraphView({ tab }: { tab: GraphTab }): JSX.Element | null {
   const [compareBase, setCompareBase] = useState<string | null>(null)
   const [compare, setCompare] = useState<CompareState | null>(null)
   const [menu, setMenu] = useState<{ x: number; y: number; branch: string | null } | null>(null)
+  const [shaMenu, setShaMenu] = useState<{ x: number; y: number; sha: string } | null>(null)
+  const [fileMenu, setFileMenu] = useState<{ x: number; y: number; file: CommitFileStat } | null>(null)
 
   const layout = useMemo(() => layoutCommits(commits), [commits])
   const laneCount = Math.max(layout.laneCount, 1)
@@ -565,10 +567,12 @@ function RepoGraphView({ tab }: { tab: GraphTab }): JSX.Element | null {
         if (cursor !== null) setDetailSha(cursor)
       } else if (event.key === 'Escape') {
         if (menu !== null) setMenu(null)
+        else if (shaMenu !== null) setShaMenu(null)
+        else if (fileMenu !== null) setFileMenu(null)
         else if (detailSha !== null) setDetailSha(null)
       }
     },
-    [cursor, detailSha, menu, moveCursor]
+    [cursor, detailSha, fileMenu, menu, moveCursor, shaMenu]
   )
 
   const clickRow = useCallback((event: ReactMouseEvent, sha: string): void => {
@@ -786,6 +790,49 @@ function RepoGraphView({ tab }: { tab: GraphTab }): JSX.Element | null {
     status,
     t
   ])
+
+  const shaMenuItems = useMemo<ContextMenuItem[]>(() => {
+    if (shaMenu === null) return []
+    return [
+      {
+        label: t('graph.details.copyShortId'),
+        onSelect: () => copyText(shaMenu.sha.slice(0, 7))
+      },
+      {
+        label: t('graph.details.copyLongId'),
+        onSelect: () => copyText(shaMenu.sha)
+      }
+    ]
+  }, [copyText, shaMenu, t])
+
+  const fileMenuItems = useMemo<ContextMenuItem[]>(() => {
+    if (fileMenu === null || record === null) return []
+    const { file } = fileMenu
+    const repoPath = file.path
+    const workspacePath =
+      record.relPath === '' || record.relPath === '.'
+        ? file.path
+        : `${record.relPath}/${file.path}`
+    const absolutePath = `${record.path}/${file.path}`
+    return [
+      {
+        label: t('graph.details.fileMenu.fileName'),
+        onSelect: () => copyText(baseName(file.path))
+      },
+      {
+        label: t('graph.details.fileMenu.repoPath'),
+        onSelect: () => copyText(repoPath)
+      },
+      {
+        label: t('graph.details.fileMenu.workspacePath'),
+        onSelect: () => copyText(workspacePath)
+      },
+      {
+        label: t('graph.details.fileMenu.absolutePath'),
+        onSelect: () => copyText(absolutePath)
+      }
+    ]
+  }, [copyText, fileMenu, record, t])
 
   if (slice === undefined) return null
 
@@ -1263,7 +1310,14 @@ function RepoGraphView({ tab }: { tab: GraphTab }): JSX.Element | null {
             )}
             {details !== null && (
               <>
-                <p className="font-mono text-xs text-muted" title={details.sha}>
+                <p
+                  className="w-fit font-mono text-xs text-muted"
+                  title={details.sha}
+                  onContextMenu={(event) => {
+                    event.preventDefault()
+                    setShaMenu({ x: event.clientX, y: event.clientY, sha: details.sha })
+                  }}
+                >
                   {details.sha.slice(0, 7)}
                 </p>
                 <p className="mt-1 text-sm break-words whitespace-pre-wrap text-ink">
@@ -1297,6 +1351,10 @@ function RepoGraphView({ tab }: { tab: GraphTab }): JSX.Element | null {
                           title={file.path}
                           className="flex w-full items-baseline gap-2 rounded px-1 py-0.5 text-left text-xs hover:bg-ink/5"
                           onClick={() => openFileDiff(file)}
+                          onContextMenu={(event) => {
+                            event.preventDefault()
+                            setFileMenu({ x: event.clientX, y: event.clientY, file })
+                          }}
                         >
                           <span className="w-3 shrink-0 text-center font-mono text-muted">
                             {CHANGE_LETTER[file.kind]}
@@ -1320,6 +1378,14 @@ function RepoGraphView({ tab }: { tab: GraphTab }): JSX.Element | null {
 
       {menu !== null && menuItems.length > 0 && (
         <ContextMenu x={menu.x} y={menu.y} items={menuItems} onClose={() => setMenu(null)} />
+      )}
+
+      {shaMenu !== null && shaMenuItems.length > 0 && (
+        <ContextMenu x={shaMenu.x} y={shaMenu.y} items={shaMenuItems} onClose={() => setShaMenu(null)} />
+      )}
+
+      {fileMenu !== null && fileMenuItems.length > 0 && (
+        <ContextMenu x={fileMenu.x} y={fileMenu.y} items={fileMenuItems} onClose={() => setFileMenu(null)} />
       )}
 
       {repoMenuAt !== null && record !== null && (
