@@ -83,7 +83,7 @@ export function RemotePushMenu({
           ]
 
   return (
-    <span className={`inline-flex items-center ${wrapperClassName ?? ''}`}>
+    <span className={`inline-flex items-stretch ${wrapperClassName ?? ''}`}>
       <button
         type="button"
         title={mainTitle}
@@ -103,10 +103,10 @@ export function RemotePushMenu({
         aria-label={t('sync.choosePushTarget')}
         aria-haspopup="menu"
         disabled={disabled}
-        className={caretClassName}
+        className={`inline-flex items-center justify-center ${caretClassName}`}
         onClick={openMenu}
       >
-        <ChevronRightIcon className="size-3 rotate-90" />
+        <ChevronRightIcon className="size-3 shrink-0 rotate-90" />
       </button>
       {menu !== null && (
         <ContextMenu x={menu.x} y={menu.y} items={items} onClose={() => setMenu(null)} />
