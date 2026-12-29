@@ -35,7 +35,13 @@ import { isPathInsideRoot, workspaceStateKey } from '../lib/workspace-state'
 import { notify, notifyError } from '../notify'
 import { WORKTREE_SOURCE, compareSourceItems, sourceLabel } from '../lib/compare-sources'
 import { rowHeightFor } from '../theme'
-import { ancestorsWithin, searchRows, visibleRows, type ExplorerRow } from '../tree/explorer-model'
+import {
+  ancestorsWithin,
+  searchCollapsibleDirs,
+  searchRows,
+  visibleRows,
+  type ExplorerRow
+} from '../tree/explorer-model'
 import { recordForPath } from '../tree/repos-model'
 import { CompareFilesDialog } from './CompareFilesDialog'
 import { ContextMenu, type ContextMenuItem } from './ContextMenu'
@@ -45,6 +51,7 @@ import { PromptDialog } from './PromptDialog'
 import { branchLabel, RepoBadges } from './RepoBadges'
 import {
   ChevronRightIcon,
+  CollapseAllIcon,
   FilePlusIcon,
   FolderPlusIcon,
   LinkIcon
@@ -479,6 +486,22 @@ export function ExplorerView({
     },
     [searchActive]
   )
+
+  // Folders the filter view could fold; everything here counts as expanded until folded.
+  const searchCollapsible = useMemo(
+    () => (searchActive ? searchCollapsibleDirs(root, children, extraEntries, query) : []),
+    [searchActive, root, children, extraEntries, query]
+  )
+  const canCollapseAll = rows.some((row) => row.expandable && row.expanded)
+
+  /** Folds every open folder at once: the real tree or the temporary filter view. */
+  const collapseAll = useCallback((): void => {
+    if (searchActive) {
+      setSearchCollapsed(new Set(searchCollapsible))
+      return
+    }
+    setExpanded(new Set())
+  }, [searchActive, searchCollapsible])
 
   const openFile = useCallback(
     (path: string, preview: boolean): void => {
@@ -988,6 +1011,8 @@ export function ExplorerView({
       <ExplorerToolbar
         onNewFile={() => actions.newFile()}
         onNewFolder={() => actions.newFolder()}
+        canCollapseAll={canCollapseAll}
+        onCollapseAll={collapseAll}
       />
       {searchActive && (searchPending || searchTruncated) && (
         <div className="flex h-6 shrink-0 items-center gap-2 border-b border-line px-3 text-xs text-muted">
@@ -1194,10 +1219,14 @@ export function ExplorerView({
 
 function ExplorerToolbar({
   onNewFile,
-  onNewFolder
+  onNewFolder,
+  canCollapseAll,
+  onCollapseAll
 }: {
   onNewFile: () => void
   onNewFolder: () => void
+  canCollapseAll: boolean
+  onCollapseAll: () => void
 }): JSX.Element {
   const { t } = useTranslation()
   return (
@@ -1205,6 +1234,7 @@ function ExplorerToolbar({
       <button
         type="button"
         title={t('menu.newFile')}
+        aria-label={t('menu.newFile')}
         className="rounded p-1 text-muted hover:bg-ink/5 hover:text-ink"
         onClick={onNewFile}
       >
@@ -1213,11 +1243,23 @@ function ExplorerToolbar({
       <button
         type="button"
         title={t('menu.newFolder')}
+        aria-label={t('menu.newFolder')}
         className="rounded p-1 text-muted hover:bg-ink/5 hover:text-ink"
         onClick={onNewFolder}
       >
         <FolderPlusIcon className="size-4" />
       </button>
+      {canCollapseAll && (
+        <button
+          type="button"
+          title={t('explorer.collapseAll')}
+          aria-label={t('explorer.collapseAll')}
+          className="ml-auto rounded p-1 text-muted hover:bg-ink/5 hover:text-ink"
+          onClick={onCollapseAll}
+        >
+          <CollapseAllIcon className="size-4" />
+        </button>
+      )}
     </div>
   )
 }

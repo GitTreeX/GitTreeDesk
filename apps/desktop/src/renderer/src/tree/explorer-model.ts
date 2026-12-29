@@ -76,24 +76,21 @@ export function matchesExplorerFilter(name: string, relativePath: string, query:
   return name.toLowerCase().includes(needle)
 }
 
-/**
- * Rows for the Explorer filter: entries whose name matches, taken from everything
- * already loaded plus deep matches found on disk, keeping ancestor folders for
- * context. Matching directories expand only to reveal matching descendants;
- * `collapsed` holds directories the user folded during this search. The caller's
- * loaded children and expansion state are never mutated, so clearing the query
- * restores the tree exactly as it was.
- */
-export function searchRows(
+interface SearchGraph {
+  childrenOf: Map<string, FsEntry[]>
+  /** Folders holding matching descendants, so the tree gives them a chevron. */
+  expandableDirs: Set<string>
+}
+
+/** Match graph shared by the search rows and the collapse-all targets. */
+function buildSearchGraph(
   root: string,
   loaded: ReadonlyMap<string, readonly FsEntry[]>,
   found: readonly FsEntry[],
-  collapsed: ReadonlySet<string>,
-  query: string,
-  collator: Intl.Collator
-): ExplorerRow[] {
+  query: string
+): SearchGraph | null {
   const needle = query.trim().toLowerCase()
-  if (needle.length === 0 || root === '') return []
+  if (needle.length === 0 || root === '') return null
 
   const nameOf = (path: string): string => {
     const index = path.lastIndexOf('/')
@@ -114,7 +111,7 @@ export function searchRows(
     for (const entry of entries) consider(entry)
   }
   for (const entry of found) consider(entry)
-  if (matches.length === 0) return []
+  if (matches.length === 0) return null
 
   const childrenOf = new Map<string, FsEntry[]>()
   const put = (parent: string, entry: FsEntry): void => {
@@ -133,6 +130,43 @@ export function searchRows(
       expandableDirs.add(ancestor)
     }
   }
+
+  return { childrenOf, expandableDirs }
+}
+
+/**
+ * Folders the search view can fold: every ancestor folder that holds matching
+ * descendants, including ones hidden below folders the user already folded.
+ */
+export function searchCollapsibleDirs(
+  root: string,
+  loaded: ReadonlyMap<string, readonly FsEntry[]>,
+  found: readonly FsEntry[],
+  query: string
+): string[] {
+  const graph = buildSearchGraph(root, loaded, found, query)
+  return graph === null ? [] : [...graph.expandableDirs]
+}
+
+/**
+ * Rows for the Explorer filter: entries whose name matches, taken from everything
+ * already loaded plus deep matches found on disk, keeping ancestor folders for
+ * context. Matching directories expand only to reveal matching descendants;
+ * `collapsed` holds directories the user folded during this search. The caller's
+ * loaded children and expansion state are never mutated, so clearing the query
+ * restores the tree exactly as it was.
+ */
+export function searchRows(
+  root: string,
+  loaded: ReadonlyMap<string, readonly FsEntry[]>,
+  found: readonly FsEntry[],
+  collapsed: ReadonlySet<string>,
+  query: string,
+  collator: Intl.Collator
+): ExplorerRow[] {
+  const graph = buildSearchGraph(root, loaded, found, query)
+  if (graph === null) return []
+  const { childrenOf, expandableDirs } = graph
 
   // Dirs with matching descendants get a chevron; others are plain rows.
 

@@ -75,6 +75,7 @@ const en = {
     noMatches: 'No matches for “{{query}}”',
     searching: 'Searching…',
     searchTruncated: 'Showing the first {{count}} matches; keep typing to narrow them down',
+    collapseAll: 'Collapse All',
     folderCompare: {
       title: 'Changes under {{path}} since {{base}}',
       files: '{{count}} files',

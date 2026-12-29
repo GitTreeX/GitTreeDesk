@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import type { FsEntry } from '@gitreedesk/shared'
-import { ancestorsWithin, searchRows, sortEntries, visibleRows } from '../src/renderer/src/tree/explorer-model'
+import {
+  ancestorsWithin,
+  searchCollapsibleDirs,
+  searchRows,
+  sortEntries,
+  visibleRows
+} from '../src/renderer/src/tree/explorer-model'
 
 const entry = (name: string, kind: FsEntry['kind'], dir = '/ws'): FsEntry => ({
   name,
@@ -123,5 +129,40 @@ describe('searchRows', () => {
 
   it('returns nothing for an empty or whitespace-only query', () => {
     expect(searchRows('/ws', children, [], new Set(), '   ', collator)).toEqual([])
+  })
+})
+
+describe('searchCollapsibleDirs', () => {
+  const children = new Map<string, readonly FsEntry[]>([
+    ['/ws', [entry('src', 'dir'), entry('README.md', 'file'), entry('notes', 'dir')]],
+    ['/ws/src', [entry('index.ts', 'file', '/ws/src')]]
+  ])
+
+  it('lists every ancestor folder holding matching descendants, including deep matches', () => {
+    const found: FsEntry[] = [
+      { name: 'config.yaml', path: '/ws/packages/app/config/config.yaml', kind: 'file' },
+      { name: 'config.md', path: '/ws/docs/config.md', kind: 'file' }
+    ]
+    expect(searchCollapsibleDirs('/ws', children, found, 'config').sort()).toEqual([
+      '/ws/docs',
+      '/ws/packages',
+      '/ws/packages/app',
+      '/ws/packages/app/config'
+    ])
+  })
+
+  it('skips matching folders that have no matching descendants', () => {
+    expect(searchCollapsibleDirs('/ws', children, [], 'notes')).toEqual([])
+    expect(searchCollapsibleDirs('/ws', children, [], 'index')).toEqual(['/ws/src'])
+  })
+
+  it('folding every collapsible folder leaves only the top-level rows', () => {
+    const found: FsEntry[] = [
+      { name: 'config.yaml', path: '/ws/packages/app/config/config.yaml', kind: 'file' }
+    ]
+    const collapsible = new Set(searchCollapsibleDirs('/ws', children, found, 'config'))
+    const rows = searchRows('/ws', children, found, collapsible, 'config', new Intl.Collator('en'))
+    expect(rows.map((row) => row.name)).toEqual(['packages'])
+    expect(rows[0]).toMatchObject({ expandable: true, expanded: false })
   })
 })
