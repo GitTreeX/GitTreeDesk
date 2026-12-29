@@ -23,6 +23,7 @@ import {
   repoInfoOf,
   SETTINGS_TAB_ID,
   SHORTCUTS_TAB_ID,
+  type CommitTab,
   type EditorTab,
   type FileDiffState,
   type FileTab,
@@ -474,7 +475,14 @@ export function EditorProvider({ children }: { children: ReactNode }): JSX.Eleme
   const openCommitDiff = useCallback((input: OpenCommitInput) => {
     setState((current) => {
       const id = commitTabId(input.repo.gitDir, input.sha, input.path)
-      if (current.tabs.some((tab) => tab.id === id)) return { ...current, activeId: id }
+      const index = current.tabs.findIndex((tab) => tab.id === id)
+      if (index >= 0) {
+        // Re-opening the same file in the commit details lands on its first change again.
+        const tabs = [...current.tabs]
+        const existing = tabs[index] as CommitTab
+        tabs[index] = { ...existing, revealTicket: (existing.revealTicket ?? 0) + 1 }
+        return { ...current, tabs, activeId: id }
+      }
       return insertTab(
         current,
         {

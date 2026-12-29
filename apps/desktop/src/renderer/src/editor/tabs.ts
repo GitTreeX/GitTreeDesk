@@ -54,6 +54,8 @@ export interface CommitTab {
   path: string
   origPath: string | null
   subject: string
+  /** Bumped when the same commit file is opened again; asks the view to land on its first change again. */
+  revealTicket?: number
 }
 
 export interface CompareTab {

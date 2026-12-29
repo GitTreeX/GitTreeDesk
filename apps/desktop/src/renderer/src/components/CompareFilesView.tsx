@@ -38,8 +38,10 @@ export function CompareFilesView({ tab }: { tab: CompareTab }): JSX.Element {
   const diffRef = useRef<DiffEditor | null>(null)
   const modelsRef = useRef<{ original: TextModel; modified: TextModel } | null>(null)
   const readyRef = useRef<Promise<void> | null>(null)
-  /** Diff navigation starts at the first difference, not after a cursor parked on line 1. */
-  const hasJumpedRef = useRef(false)
+  /** Landing on the first difference is owed until the view is visible and its text has arrived. */
+  const pendingRevealRef = useRef(true)
+  /** Whether the current read has been pushed into the models. */
+  const contentAppliedRef = useRef(false)
   const paths = useMemo((): readonly [string, string] => [tab.leftPath, tab.rightPath], [tab.leftPath, tab.rightPath])
 
   useEffect(() => {
@@ -80,7 +82,8 @@ export function CompareFilesView({ tab }: { tab: CompareTab }): JSX.Element {
     if (!textReady || containerRef.current === null) return
     let cancelled = false
     let diffListener: { dispose: () => void } | null = null
-    hasJumpedRef.current = false
+    pendingRevealRef.current = true
+    contentAppliedRef.current = false
     readyRef.current = (async () => {
       const monaco = await loadMonaco()
       if (cancelled || containerRef.current === null) return
@@ -127,6 +130,22 @@ export function CompareFilesView({ tab }: { tab: CompareTab }): JSX.Element {
     }
   }, [textReady, tab.leftPath, tab.rightPath])
 
+  /**
+   * Scrolls to the first difference once. The request stays pending while the
+   * view is hidden or still loading, so a tab restored in the background lands
+   * on its first change the moment it is shown.
+   */
+  const revealFirstDiff = useCallback((): void => {
+    if (!pendingRevealRef.current || !contentAppliedRef.current) return
+    const instance = diffRef.current
+    const container = containerRef.current
+    if (instance === null || container === null) return
+    // An inactive tab is display:none and has no viewport to scroll in.
+    if (container.clientWidth === 0 || container.clientHeight === 0) return
+    pendingRevealRef.current = false
+    void instance.revealFirstDiff()
+  }, [])
+
   // A fresh read of the same pair lands in the editors that are already on screen.
   useEffect(() => {
     if (sides === null || !textReady) return
@@ -140,14 +159,11 @@ export function CompareFilesView({ tab }: { tab: CompareTab }): JSX.Element {
       const changed = models.original.getValue() !== before || models.modified.getValue() !== after
       if (models.original.getValue() !== before) models.original.setValue(before)
       if (models.modified.getValue() !== after) models.modified.setValue(after)
+      contentAppliedRef.current = true
       // Entering a comparison lands on the first change instead of the top of the file.
-      if (changed && !hasJumpedRef.current) {
-        hasJumpedRef.current = true
-        const instance = diffRef.current
-        if (instance !== null) void instance.revealFirstDiff()
-      }
+      if (changed) revealFirstDiff()
     })()
-  }, [sides, textReady])
+  }, [sides, textReady, revealFirstDiff])
 
   useEffect(() => {
     if (!textReady) return
@@ -155,12 +171,18 @@ export function CompareFilesView({ tab }: { tab: CompareTab }): JSX.Element {
     if (container === null) return
     const observer = new ResizeObserver((entries) => {
       const entry = entries[0]
-      if (entry === undefined || entry.contentRect.width === 0) return
-      setNarrow(entry.contentRect.width <= DIFF_INLINE_BREAKPOINT)
+      if (entry === undefined) return
+      const { width, height } = entry.contentRect
+      // A hidden tab has no box; only a laid-out view can be scrolled into place.
+      if (width === 0 || height === 0) return
+      setNarrow(width <= DIFF_INLINE_BREAKPOINT)
+      if (!pendingRevealRef.current) return
+      // One frame later Monaco's automatic layout has settled on the newly visible box.
+      requestAnimationFrame(revealFirstDiff)
     })
     observer.observe(container)
     return () => observer.disconnect()
-  }, [textReady])
+  }, [textReady, revealFirstDiff])
 
   useEffect(() => {
     diffRef.current?.updateOptions({
@@ -190,12 +212,12 @@ export function CompareFilesView({ tab }: { tab: CompareTab }): JSX.Element {
   const jumpToDiff = useCallback((direction: 'next' | 'previous'): void => {
     const instance = diffRef.current
     if (instance === null) return
-    if (direction === 'next' && !hasJumpedRef.current) {
-      hasJumpedRef.current = true
+    if (direction === 'next' && pendingRevealRef.current) {
+      pendingRevealRef.current = false
       void instance.revealFirstDiff()
       return
     }
-    hasJumpedRef.current = true
+    pendingRevealRef.current = false
     instance.goToDiff(direction)
   }, [])
 

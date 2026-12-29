@@ -130,8 +130,12 @@ export function FileDiffView({
   const marksRef = useRef<{ hunk: DecorationCollection; added: DecorationCollection; deleted: DecorationCollection } | null>(null)
   const glyphRef = useRef<GlyphState | null>(null)
   const readyRef = useRef<Promise<void> | null>(null)
-  /** Diff navigation starts at the first difference, not after a cursor parked on line 1. */
-  const hasJumpedRef = useRef(false)
+  /** Landing on the first difference is owed until the view is visible and its text has arrived. */
+  const pendingRevealRef = useRef(true)
+  /** Whether the current response's text has been pushed into the models. */
+  const contentAppliedRef = useRef(false)
+  /** Last reveal ticket handled for this commit tab, so only new re-open requests re-jump. */
+  const seenRevealTicketRef = useRef(tab.kind === 'commit' ? (tab.revealTicket ?? 0) : 0)
   const ignoreStaleUntilRef = useRef(0)
   const parsedRef = useRef<ParsedPatch>(parsePatch(''))
   const sources = useMemo(() => sourcesOf(tab), [tab])
@@ -204,7 +208,8 @@ export function FileDiffView({
     if (!textReady || containerRef.current === null) return
     let cancelled = false
     let diffListener: { dispose: () => void } | null = null
-    hasJumpedRef.current = false
+    pendingRevealRef.current = true
+    contentAppliedRef.current = false
     readyRef.current = (async () => {
       const monaco = await loadMonaco()
       if (cancelled || containerRef.current === null) return
@@ -298,18 +303,40 @@ export function FileDiffView({
     }
   }, [textReady, filePath])
 
+  /**
+   * Scrolls to the first difference once. The request stays pending while the
+   * view is hidden or still loading, so a tab restored in the background lands
+   * on its first change the moment it is shown.
+   */
+  const revealFirstDiff = useCallback((): void => {
+    if (!pendingRevealRef.current || !contentAppliedRef.current) return
+    const instance = diffRef.current
+    const container = containerRef.current
+    if (instance === null || container === null) return
+    // An inactive tab is display:none and has no viewport to scroll in.
+    if (container.clientWidth === 0 || container.clientHeight === 0) return
+    pendingRevealRef.current = false
+    void instance.revealFirstDiff()
+  }, [])
+
   useEffect(() => {
     if (!textReady) return
     const container = containerRef.current
     if (container === null) return
     const observer = new ResizeObserver((entries) => {
       const entry = entries[0]
-      if (entry === undefined || entry.contentRect.width === 0) return
-      setNarrow(entry.contentRect.width <= DIFF_INLINE_BREAKPOINT)
+      if (entry === undefined) return
+      const { width, height } = entry.contentRect
+      // A hidden tab has no box; only a laid-out view can be scrolled into place.
+      if (width === 0 || height === 0) return
+      setNarrow(width <= DIFF_INLINE_BREAKPOINT)
+      if (!pendingRevealRef.current) return
+      // One frame later Monaco's automatic layout has settled on the newly visible box.
+      requestAnimationFrame(revealFirstDiff)
     })
     observer.observe(container)
     return () => observer.disconnect()
-  }, [textReady])
+  }, [textReady, revealFirstDiff])
 
   useEffect(() => {
     diffRef.current?.updateOptions({
@@ -376,12 +403,9 @@ export function FileDiffView({
       const changed = models.original.getValue() !== before || models.modified.getValue() !== after
       if (models.original.getValue() !== before) models.original.setValue(before)
       if (models.modified.getValue() !== after) models.modified.setValue(after)
+      contentAppliedRef.current = true
       // Entering a diff lands on the first change instead of the top of the file.
-      if (changed && !hasJumpedRef.current) {
-        hasJumpedRef.current = true
-        const instance = diffRef.current
-        if (instance !== null) void instance.revealFirstDiff()
-      }
+      if (changed) revealFirstDiff()
       if (hunkActions === null) {
         marks.hunk.set([])
         marks.added.set([])
@@ -419,7 +443,16 @@ export function FileDiffView({
       marks.added.set(dots(additions))
       marks.deleted.set(dots(deletions))
     })()
-  }, [response, hunks, hunkActions, runLine, runHunk, t])
+  }, [response, hunks, hunkActions, runLine, runHunk, revealFirstDiff, t])
+
+  // Re-opening the same commit file asks the already-mounted view to land on its first change again.
+  const revealTicket = tab.kind === 'commit' ? (tab.revealTicket ?? 0) : 0
+  useEffect(() => {
+    if (revealTicket === seenRevealTicketRef.current) return
+    seenRevealTicketRef.current = revealTicket
+    pendingRevealRef.current = true
+    revealFirstDiff()
+  }, [revealTicket, revealFirstDiff])
 
   const copyPatch = useCallback(
     (patch: string): void => {
@@ -529,12 +562,12 @@ export function FileDiffView({
   const jumpToDiff = useCallback((direction: 'next' | 'previous'): void => {
     const instance = diffRef.current
     if (instance === null) return
-    if (direction === 'next' && !hasJumpedRef.current) {
-      hasJumpedRef.current = true
+    if (direction === 'next' && pendingRevealRef.current) {
+      pendingRevealRef.current = false
       void instance.revealFirstDiff()
       return
     }
-    hasJumpedRef.current = true
+    pendingRevealRef.current = false
     instance.goToDiff(direction)
   }, [])
 
