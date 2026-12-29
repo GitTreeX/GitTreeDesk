@@ -50,6 +50,19 @@ import { GraphModeSwitch, WorkspaceActivityView } from './WorkspaceActivityView'
 import { ChevronDownIcon, SearchIcon, XIcon } from './icons'
 
 const PICKER_LIMIT = 60
+const REPO_PICKER_WIDTH_DEFAULT = 288
+const REPO_PICKER_WIDTH_MIN = 220
+const REPO_PICKER_WIDTH_MAX = 720
+
+function clampRepoPickerWidth(width: number): number {
+  return Math.min(Math.max(Math.round(width), REPO_PICKER_WIDTH_MIN), REPO_PICKER_WIDTH_MAX)
+}
+
+function sanitizeRepoPickerWidth(stored: unknown): number | null {
+  return typeof stored === 'number' && Number.isFinite(stored)
+    ? clampRepoPickerWidth(stored)
+    : null
+}
 
 /** Lane colors from a fixed palette; a lane keeps its color across rows. */
 const LANE_COLORS = [
@@ -217,6 +230,46 @@ function RepoGraphView({ tab }: { tab: GraphTab }): JSX.Element | null {
 
   const [repoPickerOpen, setRepoPickerOpen] = useState(false)
   const [repoQuery, setRepoQuery] = useState('')
+  const [repoPickerWidth, setRepoPickerWidth] = useUiState<number>(
+    'graph-repo-picker-width',
+    REPO_PICKER_WIDTH_DEFAULT,
+    sanitizeRepoPickerWidth
+  )
+  const [dragRepoPicker, setDragRepoPicker] = useState<number | null>(null)
+  const repoPickerWidthRef = useRef(REPO_PICKER_WIDTH_DEFAULT)
+  repoPickerWidthRef.current = dragRepoPicker ?? repoPickerWidth
+
+  const startRepoPickerDrag = useCallback(
+    (event: ReactMouseEvent<HTMLDivElement>): void => {
+      event.preventDefault()
+      event.stopPropagation()
+      const startX = event.clientX
+      const startWidth = repoPickerWidthRef.current
+      const left = repoBoxRef.current?.getBoundingClientRect().left ?? 0
+      const maxWidth = Math.max(
+        REPO_PICKER_WIDTH_MIN,
+        Math.min(REPO_PICKER_WIDTH_MAX, window.innerWidth - left - 8)
+      )
+      let final = startWidth
+      setDragRepoPicker(startWidth)
+      const onMove = (moveEvent: MouseEvent): void => {
+        final = Math.min(
+          Math.max(startWidth + (moveEvent.clientX - startX), REPO_PICKER_WIDTH_MIN),
+          maxWidth
+        )
+        setDragRepoPicker(final)
+      }
+      const onUp = (): void => {
+        window.removeEventListener('mousemove', onMove)
+        window.removeEventListener('mouseup', onUp)
+        setDragRepoPicker(null)
+        setRepoPickerWidth(clampRepoPickerWidth(final))
+      }
+      window.addEventListener('mousemove', onMove)
+      window.addEventListener('mouseup', onUp)
+    },
+    [setRepoPickerWidth]
+  )
   const repoMenu = useRepoMenu()
   const [repoMenuAt, setRepoMenuAt] = useState<{ x: number; y: number } | null>(null)
   useEffect(() => {
@@ -765,47 +818,60 @@ function RepoGraphView({ tab }: { tab: GraphTab }): JSX.Element | null {
               <ChevronDownIcon className="size-3.5 shrink-0 text-muted" />
             </button>
             {repoPickerOpen && (
-              <div className="absolute top-7 left-0 z-30 w-72 overflow-hidden rounded-md border border-line bg-panel shadow-lg">
-                <div className="flex items-center gap-2 border-b border-line px-2 py-1.5">
-                  <SearchIcon className="size-3.5 shrink-0 text-muted" />
-                  <input
-                    autoFocus
-                    value={repoQuery}
-                    onChange={(event) => setRepoQuery(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Escape') setRepoPickerOpen(false)
-                      if (event.key === 'Enter' && repoMatches[0] !== undefined) {
-                        chooseRepo(repoMatches[0])
-                      }
-                    }}
-                    placeholder={t('graph.repoPicker.search')}
-                    aria-label={t('graph.repoPicker.search')}
-                    className="w-full bg-transparent text-xs text-ink outline-none"
-                  />
-                </div>
-                <div className="max-h-72 overflow-x-hidden overflow-y-auto py-1">
-                  {repoMatches.length === 0 && (
-                    <p className="px-3 py-1 text-xs text-muted">{t('graph.repoPicker.empty')}</p>
-                  )}
-                  {repoMatches.map((candidate) => (
-                    <button
-                      key={candidate.gitDir}
-                      type="button"
-                      onClick={() => chooseRepo(candidate)}
-                      className={`flex w-full min-w-0 flex-col gap-0.5 px-3 py-1 text-left hover:bg-ink/5 ${
-                        candidate.gitDir === gitDir ? 'text-accent' : 'text-ink'
-                      }`}
-                    >
-                      <span className="w-full truncate text-xs">{candidate.name}</span>
-                      <span
-                        className="w-full truncate font-mono text-[10px] leading-3 text-muted/70"
-                        title={candidate.relPath}
+              <div
+                className="absolute top-7 left-0 z-30"
+                style={{ width: dragRepoPicker ?? repoPickerWidth }}
+              >
+                <div className="overflow-hidden rounded-md border border-line bg-panel shadow-lg">
+                  <div className="flex items-center gap-2 border-b border-line px-2 py-1.5">
+                    <SearchIcon className="size-3.5 shrink-0 text-muted" />
+                    <input
+                      autoFocus
+                      value={repoQuery}
+                      onChange={(event) => setRepoQuery(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Escape') setRepoPickerOpen(false)
+                        if (event.key === 'Enter' && repoMatches[0] !== undefined) {
+                          chooseRepo(repoMatches[0])
+                        }
+                      }}
+                      placeholder={t('graph.repoPicker.search')}
+                      aria-label={t('graph.repoPicker.search')}
+                      className="w-full bg-transparent text-xs text-ink outline-none"
+                    />
+                  </div>
+                  <div className="max-h-72 overflow-x-hidden overflow-y-auto py-1">
+                    {repoMatches.length === 0 && (
+                      <p className="px-3 py-1 text-xs text-muted">{t('graph.repoPicker.empty')}</p>
+                    )}
+                    {repoMatches.map((candidate) => (
+                      <button
+                        key={candidate.gitDir}
+                        type="button"
+                        onClick={() => chooseRepo(candidate)}
+                        className={`flex w-full min-w-0 flex-col gap-0.5 px-3 py-1 text-left hover:bg-ink/5 ${
+                          candidate.gitDir === gitDir ? 'text-accent' : 'text-ink'
+                        }`}
                       >
-                        {candidate.relPath}
-                      </span>
-                    </button>
-                  ))}
+                        <span className="w-full truncate text-xs">{candidate.name}</span>
+                        <span
+                          className="w-full truncate font-mono text-[10px] leading-3 text-muted/70"
+                          title={candidate.relPath}
+                        >
+                          {candidate.relPath}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
                 </div>
+                <div
+                  role="separator"
+                  aria-orientation="vertical"
+                  aria-label={t('graph.repoPicker.resize')}
+                  title={t('graph.repoPicker.resize')}
+                  onMouseDown={startRepoPickerDrag}
+                  className="absolute inset-y-1 -right-1 w-2 cursor-col-resize rounded hover:bg-accent/40"
+                />
               </div>
             )}
           </div>

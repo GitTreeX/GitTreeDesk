@@ -923,7 +923,8 @@ export const zhHansResource: TranslationResource = {
     repoPicker: {
       label: '切换仓库',
       search: '筛选仓库…',
-      empty: '没有匹配的仓库'
+      empty: '没有匹配的仓库',
+      resize: '拖动调整宽度'
     },
     density: { label: '行高' },
     curve: { label: '线条样式' },

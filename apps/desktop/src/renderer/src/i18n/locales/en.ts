@@ -940,7 +940,8 @@ const en = {
     repoPicker: {
       label: 'Switch repository',
       search: 'Filter repositories…',
-      empty: 'No repositories match'
+      empty: 'No repositories match',
+      resize: 'Drag to resize'
     },
     density: { label: 'Row height' },
     curve: { label: 'Line style' },
