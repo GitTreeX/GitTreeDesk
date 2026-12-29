@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type JSX } from 'react'
+import { createPortal } from 'react-dom'
 import { useCommands } from '../contexts/commands'
 
 export interface ContextMenuItem {
@@ -63,11 +64,11 @@ export function ContextMenu({
     })
   }, [x, y])
 
-  return (
+  return createPortal(
     <div
       ref={ref}
       role="menu"
-      className="fixed z-50 min-w-44 rounded-md border border-line bg-panel py-1 shadow-lg"
+      className="fixed z-50 min-w-44 rounded-md border border-line bg-panel py-1 text-sm font-normal text-ink shadow-lg"
       style={{ left: position.x, top: position.y }}
     >
       {items.map((item, index) => {
@@ -98,6 +99,7 @@ export function ContextMenu({
           </div>
         )
       })}
-    </div>
+    </div>,
+    document.body
   )
 }
