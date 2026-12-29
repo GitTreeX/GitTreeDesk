@@ -4,6 +4,7 @@ import { api } from './api'
 import { useGraph } from './contexts/graph'
 import { useExternalTools } from './contexts/external-tools'
 import { useOperations } from './contexts/operations-context'
+import { useSearch } from './contexts/search'
 import { useSubmodules } from './contexts/submodules'
 import { useTerminal } from './contexts/terminal'
 import { useTreeUi } from './contexts/tree'
@@ -34,6 +35,7 @@ export function useRepoMenu(): (
   const { descriptor, statuses } = useWorkspace()
   const operations = useOperations()
   const graph = useGraph()
+  const search = useSearch()
   const externalTools = useExternalTools()
   const tree = useTreeUi()
   const terminal = useTerminal()
@@ -68,6 +70,14 @@ export function useRepoMenu(): (
     const picked = inSelection ? selection.map((entry) => entry.record) : [record]
     const syncTargets = picked.filter((candidate) => candidate.gitDir.length > 0)
     const pullable = syncTargets.filter((candidate) => candidate.kind !== 'bare')
+    // Content search only walks the workspace root; external worktrees fall outside it.
+    const searchable = picked.filter(
+      (candidate) => !candidate.external && !candidate.relPath.startsWith('..')
+    )
+    const searchWholeWorkspace = searchable.some((candidate) => candidate.relPath === '')
+    const searchInclude = searchWholeWorkspace
+      ? ''
+      : [...new Set(searchable.map((candidate) => candidate.relPath))].join(', ')
     const status = statuses.get(record.gitDir)?.status ?? null
     const branch = status?.head.ref ?? null
     const pushable = record.kind !== 'bare' && branch !== null
@@ -139,6 +149,12 @@ export function useRepoMenu(): (
             }
           ]
         : []),
+      {
+        label:
+          searchable.length > 1 ? t('menu.searchInSelectedRepos') : t('menu.searchInRepo'),
+        disabled: searchable.length === 0,
+        onSelect: () => search.searchInFolder(searchInclude)
+      },
       // Sync.
       {
         label: syncTargets.length > 1 ? t('menu.fetchSelected') : t('menu.fetch'),

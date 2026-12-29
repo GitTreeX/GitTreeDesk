@@ -31,8 +31,8 @@ const PANEL_DEFAULT_WIDTHS: Record<DockPanelId, number> = {
 export const DEFAULT_SHELL_LAYOUT: ShellLayoutState = {
   left: [
     { id: 'explorer', width: PANEL_DEFAULT_WIDTHS.explorer, collapsed: false },
-    { id: 'search', width: PANEL_DEFAULT_WIDTHS.search, collapsed: true },
-    { id: 'scm', width: PANEL_DEFAULT_WIDTHS.scm, collapsed: false }
+    { id: 'scm', width: PANEL_DEFAULT_WIDTHS.scm, collapsed: false },
+    { id: 'search', width: PANEL_DEFAULT_WIDTHS.search, collapsed: true }
   ],
   right: []
 }
@@ -105,11 +105,15 @@ export function sanitizeShellLayout(stored: unknown): ShellLayoutState | null {
 
   const left = readSide(source['left'])
   const right = readSide(source['right'])
-  // Fill panels missing from older stored layouts at their default left-dock position.
-  for (const [index, column] of DEFAULT_SHELL_LAYOUT.left.entries()) {
+  // Fill panels missing from older stored layouts with their defaults.
+  for (const column of DEFAULT_SHELL_LAYOUT.left) {
     if (seen.has(column.id)) continue
     seen.add(column.id)
-    left.splice(Math.min(index, left.length), 0, { ...column })
+    left.push({ ...column })
   }
+  // The left dock has no reordering UI: keep persisted columns in the canonical
+  // order (Explorer, Source Control, Search) so Search stays the third button.
+  const order = new Map(DEFAULT_SHELL_LAYOUT.left.map((column, index) => [column.id, index]))
+  left.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0))
   return { left, right }
 }

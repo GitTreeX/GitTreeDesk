@@ -12,8 +12,8 @@ import {
 } from '../src/renderer/src/shell/layout-model'
 
 describe('shell layout model', () => {
-  it('starts with Explorer, Search and Source Control on the left, Search collapsed', () => {
-    expect(DEFAULT_SHELL_LAYOUT.left.map((column) => column.id)).toEqual(['explorer', 'search', 'scm'])
+  it('starts with Explorer, Source Control and Search on the left, Search third and collapsed', () => {
+    expect(DEFAULT_SHELL_LAYOUT.left.map((column) => column.id)).toEqual(['explorer', 'scm', 'search'])
     expect(DEFAULT_SHELL_LAYOUT.right).toEqual([])
     expect(findColumn(DEFAULT_SHELL_LAYOUT, 'search')?.collapsed).toBe(true)
     expect(findColumn(DEFAULT_SHELL_LAYOUT, 'explorer')?.collapsed).toBe(false)
@@ -62,19 +62,30 @@ describe('shell layout model', () => {
 
   it('restores missing default columns with their defaults', () => {
     const sanitized = sanitizeShellLayout({ left: [], right: [] })
-    expect(sanitized?.left.map((column) => column.id)).toEqual(['explorer', 'search', 'scm'])
+    expect(sanitized?.left.map((column) => column.id)).toEqual(['explorer', 'scm', 'search'])
     expect(findColumn(sanitized ?? DEFAULT_SHELL_LAYOUT, 'search')?.collapsed).toBe(true)
   })
 
-  it('inserts the search column between older Explorer and Source Control columns', () => {
-    const sanitized = sanitizeShellLayout({
+  it('keeps Search as the third left column for older stored layouts', () => {
+    const legacy = sanitizeShellLayout({
       left: [
         { id: 'explorer', width: 300, collapsed: false },
         { id: 'scm', width: 300, collapsed: false }
       ],
       right: []
     })
-    expect(sanitized?.left.map((column) => column.id)).toEqual(['explorer', 'search', 'scm'])
-    expect(findColumn(sanitized ?? DEFAULT_SHELL_LAYOUT, 'search')?.collapsed).toBe(true)
+    expect(legacy?.left.map((column) => column.id)).toEqual(['explorer', 'scm', 'search'])
+    expect(findColumn(legacy ?? DEFAULT_SHELL_LAYOUT, 'search')?.collapsed).toBe(true)
+
+    const middle = sanitizeShellLayout({
+      left: [
+        { id: 'explorer', width: 300, collapsed: false },
+        { id: 'search', width: 320, collapsed: false },
+        { id: 'scm', width: 300, collapsed: false }
+      ],
+      right: []
+    })
+    expect(middle?.left.map((column) => column.id)).toEqual(['explorer', 'scm', 'search'])
+    expect(findColumn(middle ?? DEFAULT_SHELL_LAYOUT, 'search')?.collapsed).toBe(false)
   })
 })
