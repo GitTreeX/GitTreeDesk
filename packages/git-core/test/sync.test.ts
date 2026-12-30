@@ -92,6 +92,21 @@ describe('fetchRemote', () => {
   )
 
   it(
+    'does not report updated when fetch only recreates the remote HEAD symref',
+    async () => {
+      const { origin } = await fixture()
+      const clone = await cloneOf(origin)
+      // Older/newer Git may (re)create refs/remotes/origin/HEAD on fetch; that alias
+      // changing is not a branch or tag update.
+      await rm(join(clone, '.git', 'refs', 'remotes', 'origin', 'HEAD'), { force: true })
+
+      const result = await fetchRemote(clone, { remote: 'origin' })
+      expect(result.updated).toBe(false)
+    },
+    60_000
+  )
+
+  it(
     'follows annotated tags by default and skips them with --no-tags',
     async () => {
       const { origin, work } = await fixture()

@@ -14,10 +14,21 @@ async function snapshotRefs(
   options: SyncOutputOptions
 ): Promise<string> {
   const result = await runGit(
-    ['for-each-ref', '--format=%(refname)%00%(objectname)', ...patterns],
+    ['for-each-ref', '--format=%(refname)%00%(objectname)%00%(symref)', ...patterns],
     { cwd: repoPath, signal: options.signal }
   )
-  return result.code === 0 ? result.stdout : ''
+  if (result.code !== 0) return ''
+  // Symbolic refs (notably `refs/remotes/<remote>/HEAD`) are derived aliases that Git
+  // may create or retarget during a fetch even when no branch or tag moved. Leave them
+  // out of the snapshot so such a fetch is not reported as an update.
+  return result.stdout
+    .split('\n')
+    .filter((line) => {
+      if (line.length === 0) return false
+      const fields = line.split('\0')
+      return fields.length < 3 || fields[2] === ''
+    })
+    .join('\n')
 }
 
 export interface FetchOptions extends SyncOutputOptions {
