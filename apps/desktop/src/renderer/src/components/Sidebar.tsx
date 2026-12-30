@@ -4,10 +4,11 @@ import type { RepoRecord, RepoStatus } from '@gitreedesk/shared'
 import { isRepoArchived } from '@gitreedesk/shared'
 import { api } from '../api'
 import { useShellLayout } from '../contexts/layout'
+import { useOperations } from '../contexts/operations-context'
 import { useTreeUi, type TreeViewKind } from '../contexts/tree'
 import { useWorkspace } from '../contexts/workspace'
 import { workspaceStateKey } from '../lib/workspace-state'
-import { checkoutKey } from '../tree/repos-model'
+import { checkoutKey, fetchAllTargets } from '../tree/repos-model'
 import {
   buildScmModel,
   DEFAULT_SCM_GROUPS,
@@ -25,6 +26,7 @@ import {
   ChangesIcon,
   CollapseAllIcon,
   ExpandAllIcon,
+  FetchIcon,
   FolderIcon,
   IgnoreIcon,
   ListIcon,
@@ -241,9 +243,15 @@ function ScmHeader({
   const { descriptor, statuses } = useWorkspace()
   const tree = useTreeUi()
   const layout = useShellLayout()
+  const operations = useOperations()
   const [optionsOpen, setOptionsOpen] = useState(false)
   const records = descriptor?.records ?? NO_RECORDS
   const ignoredChanges = descriptor?.config.ignoredChanges
+
+  const canFetchAll = useMemo(
+    () => fetchAllTargets(records, descriptor?.config).length > 0,
+    [records, descriptor]
+  )
 
   const statusFor = useCallback(
     (record: RepoRecord): RepoStatus | null => statuses.get(record.gitDir)?.status ?? null,
@@ -343,6 +351,16 @@ function ScmHeader({
         </button>
       </div>
       <span className="min-w-0 flex-1" />
+      <button
+        type="button"
+        disabled={!canFetchAll}
+        title={t('scm.fetchAllHint')}
+        aria-label={t('scm.fetchAll')}
+        className="rounded p-1 text-muted hover:bg-ink/5 hover:text-ink disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-muted"
+        onClick={() => operations.fetchAllRepos()}
+      >
+        <FetchIcon className="size-4" />
+      </button>
       {tab === 'changes' && sections.length > 0 && (
         <button
           type="button"

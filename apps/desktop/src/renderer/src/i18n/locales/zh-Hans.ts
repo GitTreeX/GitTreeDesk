@@ -428,6 +428,8 @@ export const zhHansResource: TranslationResource = {
     expandAll: '全部展开',
     options: '显示选项',
     optionsHint: '选择显示的分组、仓库范围与文件展示方式',
+    fetchAll: '获取全部仓库',
+    fetchAllHint: '获取全部仓库的远端更新；已归档和已忽略的仓库会跳过',
     optionsGroups: '显示分组',
     optionsScope: '仓库范围',
     onlySelected: '仅显示已勾选的仓库',

@@ -427,6 +427,8 @@ const en = {
     expandAll: 'Expand All',
     options: 'Display options',
     optionsHint: 'Choose visible groups, repository scope and file layout',
+    fetchAll: 'Fetch All Repositories',
+    fetchAllHint: 'Fetch remote updates for every repository; archived and ignored repositories are skipped',
     optionsGroups: 'Groups',
     optionsScope: 'Repositories',
     onlySelected: 'Only checked repositories',

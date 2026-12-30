@@ -25,7 +25,7 @@ Managed per repository (repo context menu → Remotes):
 - **Add / remove / edit URL** per remote. The default remote for pushes is `origin` (settings can override it) and it is the one the push dialog preselects.
 - **Fetch** — single repo or batch:
   - options: **prune** (delete stale remote-tracking branches) and **follow tags**;
-  - batch entry points: right-click in Repos view → "Fetch selected"; the **"Fetch all"** button in the Repositories toolbar or command palette → **"Fetch all repositories"** (one click fetches every active repository, skipping archived and ignored ones). Progress and failures are reported per repository (15 failures never hide 15 successes).
+  - batch entry points: right-click in Repos view → "Fetch selected"; the **"Fetch all"** button in the Repositories toolbar, the **fetch button in the Source Control header**, or the command palette → **"Fetch all repositories"** (one click fetches every active repository, skipping archived and ignored ones). Progress and failures are reported per repository (15 failures never hide 15 successes).
 - **Pull** — strategy per repository, resolved from settings:
   - `ff-only` (default: safe; fails loudly when histories diverged),
   - `merge`,
@@ -43,7 +43,7 @@ Managed per repository (repo context menu → Remotes):
 ## Batch operations across repositories
 
 - Multi-select repositories in the Repos view → **Fetch selected / Pull selected**, with a result summary (per repo: updated / up-to-date / failed, expandable to raw output).
-- One-click **Fetch all** in the Repositories toolbar fetches every active repository at once, skipping repositories marked as archived or ignored, with the same Output-panel summary. The command palette exposes the same action as "Fetch all repositories in workspace".
+- One-click **Fetch all** in the Repositories toolbar or the **fetch button in the Source Control header** fetches every active repository at once, skipping repositories marked as archived or ignored, with the same Output-panel summary. The command palette exposes the same action as "Fetch all repositories in workspace".
 - Batch results are non-blocking: you can keep working; the summary stays in the Output panel.
 
 ## Edge cases
