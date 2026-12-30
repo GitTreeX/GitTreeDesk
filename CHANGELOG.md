@@ -3,6 +3,40 @@
 English is canonical; [简体中文](CHANGELOG.zh-CN.md) is the synced mirror.
 Archives for every version are published on the [releases page](https://github.com/GitTreeX/GitTreeDesk/releases).
 
+## 0.5.0-alpha.2
+
+**Source Control**
+
+- Fetch all active repositories in one click from the new fetch button in the Source Control header, alongside the Repositories toolbar button and the command palette action; archived and ignored repositories are skipped and worktrees of the same repository are counted once. A fetch that only recreates the remote `HEAD` alias no longer reports the repository as updated.
+- Repository section menus gain **Open Terminal Here** and **Reveal in File Manager**.
+
+**Commit graph**
+
+- Stash entries appear as `stash@{n}` rows attached to the commit they were taken on; selecting one shows its details and diff, and its menu offers **Apply Stash**, **Pop Stash**, **Drop Stash…**, **Copy Short SHA** and **Copy Stash Ref**.
+- Commit rows show every ref chip instead of stopping at three, wrapping onto another line inside taller rows.
+- Commit menus gain **Push to Remote…**, **Delete Branch…**, **Copy Commit Message** and **Copy Short SHA** with **Copy Full SHA** nested under it; changed-file rows in commit details can copy the file name and repository-, workspace- and absolute paths.
+- Right-clicking a branch chip checks out, pushes or deletes that branch instead of the first branch on the commit; commit text can be selected, and the message filter also matches commit IDs.
+- Fixed: graph slices reload after pushes and after creating a branch without checkout, restored graph tabs no longer open blank, and child lanes keep their color across first-parent joins.
+- The repository picker stacks each path under its name and can be widened by dragging its right edge, with the width remembered across sessions.
+
+**Changes and diff**
+
+- `Alt+F5` / `Alt+Shift+F5` jump to the next / previous difference in diff and compare tabs, with matching toolbar buttons that show the current shortcuts.
+- Opening a diff or compare tab lands on the first difference instead of the top of the file, placing it in the upper fifth of the viewport; background-restored tabs wait until shown, and picking the same file again in commit details jumps back to its first difference.
+
+**Search**
+
+- A new **Search** activity — the third button in the left activity bar, `Ctrl/Cmd+Shift+F` — searches file contents across the workspace as you type and streams results incrementally, grouped by file with match counts; clicking a result opens the file at that line.
+- Toggles for **Match Case** and **Use Regular Expression**, **Include** / **Exclude** fields that accept paths or globs, and **Search in Folder** in the Explorer context menu that prefills the include filter.
+- The search skips `.git`, `node_modules`, binary files and files larger than 2 MB, with result caps and a partial-result notice.
+
+**Explorer and menus**
+
+- The Explorer toolbar gains a **Collapse All** button.
+- The **View** menu shows the effective shortcuts for **Command Palette** and the new **Go to File…** entry, following `keybindings.json` overrides.
+- Fixed: context menus keep their own typography regardless of the element that opened them.
+- Fixed: the push split-button caret and the commit caret button match the size of their primary buttons.
+
 ## 0.5.0-alpha.1
 
 **Workspace and session restore**
