@@ -76,6 +76,7 @@ const en = {
     searching: 'Searching…',
     searchTruncated: 'Showing the first {{count}} matches; keep typing to narrow them down',
     collapseAll: 'Collapse All',
+    expandToRepos: 'Expand to all Git repositories; archived and ignored repositories are skipped',
     folderCompare: {
       title: 'Changes under {{path}} since {{base}}',
       files: '{{count}} files',

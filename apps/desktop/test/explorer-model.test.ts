@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { FsEntry } from '@gitreedesk/shared'
 import {
   ancestorsWithin,
+  repoAncestorDirs,
   searchCollapsibleDirs,
   searchRows,
   sortEntries,
@@ -79,6 +80,20 @@ describe('ancestorsWithin', () => {
     expect(ancestorsWithin('/ws', '/ws/a/b')).toEqual(['/ws/a'])
     expect(ancestorsWithin('/ws', '/ws/a')).toEqual([])
     expect(ancestorsWithin('/ws', '/other/a')).toEqual([])
+  })
+})
+
+describe('repoAncestorDirs', () => {
+  it('collects the folders above each checkout without the checkouts themselves', () => {
+    expect(
+      repoAncestorDirs('/ws', ['/ws/apps/web', '/ws/libs/ui/kit', '/ws/top'])
+        .sort()
+    ).toEqual(['/ws/apps', '/ws/libs', '/ws/libs/ui'])
+  })
+
+  it('ignores checkouts outside the root and empty roots', () => {
+    expect(repoAncestorDirs('/ws', ['/other/apps/web', '/ws/top'])).toEqual([])
+    expect(repoAncestorDirs('', ['/ws/apps/web'])).toEqual([])
   })
 })
 

@@ -68,6 +68,20 @@ export function ancestorsWithin(root: string, path: string): string[] {
   return ancestors
 }
 
+/**
+ * Folders to expand so every listed repository checkout inside the root becomes
+ * a visible row: the ancestors between the root and each checkout, never the
+ * checkouts themselves. Checkouts outside the root are ignored.
+ */
+export function repoAncestorDirs(root: string, repoPaths: readonly string[]): string[] {
+  if (root === '') return []
+  const dirs = new Set<string>()
+  for (const path of repoPaths) {
+    for (const ancestor of ancestorsWithin(root, path)) dirs.add(ancestor)
+  }
+  return [...dirs]
+}
+
 /** True when a name (or relative path for queries containing `/`) matches the filter text. */
 export function matchesExplorerFilter(name: string, relativePath: string, query: string): boolean {
   const needle = query.trim().toLowerCase()

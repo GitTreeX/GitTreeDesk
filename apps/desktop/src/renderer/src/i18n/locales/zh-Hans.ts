@@ -78,6 +78,7 @@ export const zhHansResource: TranslationResource = {
     searching: '正在搜索…',
     searchTruncated: '匹配项较多，仅显示前 {{count}} 项，请输入更具体的关键词',
     collapseAll: '全部折叠',
+    expandToRepos: '展开到所有 Git 仓库层级；已归档和已忽略的仓库会跳过',
     folderCompare: {
       title: '{{path}} 相对于 {{base}} 的改动',
       files: '{{count}} 个文件',

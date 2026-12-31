@@ -37,6 +37,7 @@ import { WORKTREE_SOURCE, compareSourceItems, sourceLabel } from '../lib/compare
 import { rowHeightFor } from '../theme'
 import {
   ancestorsWithin,
+  repoAncestorDirs,
   searchCollapsibleDirs,
   searchRows,
   visibleRows,
@@ -52,6 +53,7 @@ import { branchLabel, RepoBadges } from './RepoBadges'
 import {
   ChevronRightIcon,
   CollapseAllIcon,
+  ExpandAllIcon,
   FilePlusIcon,
   FolderPlusIcon,
   LinkIcon
@@ -493,6 +495,31 @@ export function ExplorerView({
     [searchActive, root, children, extraEntries, query]
   )
   const canCollapseAll = rows.some((row) => row.expandable && row.expanded)
+
+  // Folders that reveal the repositories listed in the Repositories view; archived
+  // and ignored checkouts are skipped.
+  const repoExpansionDirs = useMemo(
+    () =>
+      repoAncestorDirs(
+        root,
+        (descriptor?.records ?? [])
+          .filter((record) => !repoStates.isArchived(record) && !repoStates.isIgnored(record))
+          .map((record) => record.path)
+      ),
+    [root, descriptor, repoStates.isArchived, repoStates.isIgnored]
+  )
+
+  /** Expands the tree down to every listed repository, stopping at the checkout folders. */
+  const expandToRepos = useCallback((): void => {
+    if (searchActive) onClearFilter()
+    const dirs = repoExpansionDirs
+    void (async () => {
+      await Promise.all(
+        dirs.filter((dir) => !childrenRef.current.has(dir)).map((dir) => load(dir, true))
+      )
+      setExpanded(new Set(dirs))
+    })()
+  }, [searchActive, onClearFilter, repoExpansionDirs, load])
 
   /** Folds every open folder at once: the real tree or the temporary filter view. */
   const collapseAll = useCallback((): void => {
@@ -1011,6 +1038,8 @@ export function ExplorerView({
       <ExplorerToolbar
         onNewFile={() => actions.newFile()}
         onNewFolder={() => actions.newFolder()}
+        canExpandToRepos={repoExpansionDirs.length > 0}
+        onExpandToRepos={expandToRepos}
         canCollapseAll={canCollapseAll}
         onCollapseAll={collapseAll}
       />
@@ -1220,11 +1249,15 @@ export function ExplorerView({
 function ExplorerToolbar({
   onNewFile,
   onNewFolder,
+  canExpandToRepos,
+  onExpandToRepos,
   canCollapseAll,
   onCollapseAll
 }: {
   onNewFile: () => void
   onNewFolder: () => void
+  canExpandToRepos: boolean
+  onExpandToRepos: () => void
   canCollapseAll: boolean
   onCollapseAll: () => void
 }): JSX.Element {
@@ -1249,12 +1282,23 @@ function ExplorerToolbar({
       >
         <FolderPlusIcon className="size-4" />
       </button>
+      {canExpandToRepos && (
+        <button
+          type="button"
+          title={t('explorer.expandToRepos')}
+          aria-label={t('explorer.expandToRepos')}
+          className="ml-auto rounded p-1 text-muted hover:bg-ink/5 hover:text-ink"
+          onClick={onExpandToRepos}
+        >
+          <ExpandAllIcon className="size-4" />
+        </button>
+      )}
       {canCollapseAll && (
         <button
           type="button"
           title={t('explorer.collapseAll')}
           aria-label={t('explorer.collapseAll')}
-          className="ml-auto rounded p-1 text-muted hover:bg-ink/5 hover:text-ink"
+          className={`${canExpandToRepos ? '' : 'ml-auto '}rounded p-1 text-muted hover:bg-ink/5 hover:text-ink`}
           onClick={onCollapseAll}
         >
           <CollapseAllIcon className="size-4" />
