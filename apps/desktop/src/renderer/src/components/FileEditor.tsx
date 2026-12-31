@@ -12,7 +12,14 @@ import {
   type ConflictHunk
 } from '../editor/conflict-markers'
 import { ensureLanguage, isTsMode, languageIdForPath } from '../editor/languages'
-import { loadMonaco, type DeltaDecoration, type Monaco, type StandaloneEditor, type TextModel } from '../editor/monaco'
+import {
+  LIGHT_DOM_POPUPS,
+  loadMonaco,
+  type DeltaDecoration,
+  type Monaco,
+  type StandaloneEditor,
+  type TextModel
+} from '../editor/monaco'
 import { applyNearestTsconfig } from '../editor/ts-config'
 import { notifyError } from '../notify'
 import { ContextMenu, type ContextMenuItem } from './ContextMenu'
@@ -211,7 +218,8 @@ export function FileEditor({
           scrollBeyondLastLine: false,
           renderWhitespace: 'selection',
           glyphMargin: true,
-          fixedOverflowWidgets: true
+          fixedOverflowWidgets: true,
+          ...LIGHT_DOM_POPUPS
         })
         const collection = editor.createDecorationsCollection([])
         let currentHunks: readonly ConflictHunk[] = []

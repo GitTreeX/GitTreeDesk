@@ -14,6 +14,7 @@ import { useTerminal } from '../contexts/terminal'
 import { ensureLanguage, languageIdForPath } from '../editor/languages'
 import {
   DIFF_INLINE_BREAKPOINT,
+  LIGHT_DOM_POPUPS,
   loadMonaco,
   type DecorationCollection,
   type DiffEditor,
@@ -257,7 +258,8 @@ export function FileDiffView({
         fontFamily: settings.fontFamily !== '' ? settings.fontFamily : DEFAULT_FONT_FAMILY,
         minimap: { enabled: false },
         scrollBeyondLastLine: false,
-        fixedOverflowWidgets: true
+        fixedOverflowWidgets: true,
+        ...LIGHT_DOM_POPUPS
       })
       instance.setModel({ original, modified })
       const syncDiffCount = (): void => setDiffCount(instance.getLineChanges()?.length ?? 0)

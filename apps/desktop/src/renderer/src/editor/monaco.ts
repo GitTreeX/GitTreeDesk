@@ -14,6 +14,15 @@ type WorkerLike = {
 
 export const DIFF_INLINE_BREAKPOINT = 900
 
+/**
+ * Monaco 0.57 renders editor popups (context menu, hover, …) inside a shadow
+ * root by default. Shadow DOM does not see the theme's `--vscode-*` CSS
+ * variables, which are defined on `.monaco-component` in the document, so the
+ * context menu loses its background and shows up transparent. Rendering popups
+ * in the light DOM keeps them themed.
+ */
+export const LIGHT_DOM_POPUPS = { useShadowDOM: false } as const
+
 let loading: Promise<Monaco> | null = null
 const languageLoads = new Map<string, Promise<unknown>>()
 

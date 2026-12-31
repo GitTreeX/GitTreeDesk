@@ -6,7 +6,13 @@ import { useCommands } from '../contexts/commands'
 import { baseName, useEditor, type CompareTab } from '../contexts/editor'
 import { compareViewFor } from '../editor/compare'
 import { ensureLanguage, languageIdForPath } from '../editor/languages'
-import { DIFF_INLINE_BREAKPOINT, loadMonaco, type DiffEditor, type TextModel } from '../editor/monaco'
+import {
+  DIFF_INLINE_BREAKPOINT,
+  LIGHT_DOM_POPUPS,
+  loadMonaco,
+  type DiffEditor,
+  type TextModel
+} from '../editor/monaco'
 import { EmptyPanel, ImagePairView, SideLabel, ToolbarAction, ToolbarChip, formatSize } from './DiffParts'
 
 const DEFAULT_FONT_FAMILY = "Menlo, Monaco, 'Courier New', monospace"
@@ -130,7 +136,8 @@ export function CompareFilesView({ tab }: { tab: CompareTab }): JSX.Element {
         fontFamily: settings.fontFamily !== '' ? settings.fontFamily : DEFAULT_FONT_FAMILY,
         minimap: { enabled: false },
         scrollBeyondLastLine: false,
-        fixedOverflowWidgets: true
+        fixedOverflowWidgets: true,
+        ...LIGHT_DOM_POPUPS
       })
       instance.setModel({ original, modified })
       const syncDiffCount = (): void => setDiffCount(instance.getLineChanges()?.length ?? 0)

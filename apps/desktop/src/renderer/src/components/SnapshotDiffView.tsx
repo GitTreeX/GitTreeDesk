@@ -1,7 +1,7 @@
 import { useEffect, useRef, type JSX } from 'react'
 import { useEditor } from '../contexts/editor'
 import { ensureLanguage } from '../editor/languages'
-import { loadMonaco, type DiffEditor, type TextModel } from '../editor/monaco'
+import { LIGHT_DOM_POPUPS, loadMonaco, type DiffEditor, type TextModel } from '../editor/monaco'
 
 const DEFAULT_FONT_FAMILY = "Menlo, Monaco, 'Courier New', monospace"
 
@@ -43,7 +43,8 @@ export function SnapshotDiffView({
         fontSize: settings.fontSize,
         fontFamily: settings.fontFamily !== '' ? settings.fontFamily : DEFAULT_FONT_FAMILY,
         minimap: { enabled: false },
-        scrollBeyondLastLine: false
+        scrollBeyondLastLine: false,
+        ...LIGHT_DOM_POPUPS
       })
       instance.setModel({ original: originalModel, modified: modifiedModel })
       modelsRef.current = { original: originalModel, modified: modifiedModel }
